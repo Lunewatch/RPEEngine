@@ -2,8 +2,11 @@ package net.lunewatch.rpg.api.stat;
 
 import java.util.function.Supplier;
 
+import net.lunewatch.rpg.api.event.StatChangeEvent;
+import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.registries.DeferredHolder;
 
 /**
@@ -55,6 +58,15 @@ public record StatType<T>(
      * @param value the value to set
      */
     public void set(IAttachmentHolder holder, T value) {
-        holder.setData(attachment.get(), value);
+        T oldValue = holder.getData(attachment.get());
+
+        StatChangeEvent.Pre pre = new StatChangeEvent.Pre((Entity) holder, this, oldValue, value);
+        NeoForge.EVENT_BUS.post(pre);
+        if (pre.isCanceled()) return;
+
+        @SuppressWarnings("unchecked")
+        T finalValue = (T) pre.getNewValue();      // a handler may have changed it
+
+        holder.setData(attachment.get(), finalValue);
     }
 }

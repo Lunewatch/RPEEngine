@@ -45,7 +45,7 @@
     - Can take camera control, move player/npcs/mobs
     - block displays, vfx, sfx, particles
     - transient npcs during cutscene, to make npc move optional
-[ ] 
+[ ] Projectile Helpers
 [ ] 
 [ ] 
 [ ] 

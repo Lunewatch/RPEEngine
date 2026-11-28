@@ -23,6 +23,8 @@ public final class StatEngineImpl implements StatEngine {
     private final List<Function<Player, Boolean>> statResetFunctions = new CopyOnWriteArrayList<>();
     private final List<UUID> trackedPlayers = new ArrayList<>();
 
+    public boolean healthOverrideEnabled = false;
+
     private int tickInterval = 10;
     private int tickCounter = 0;
 
@@ -52,6 +54,25 @@ public final class StatEngineImpl implements StatEngine {
     @Override
     public int getTickInterval() {
         return this.tickInterval;
+    }
+
+    @Override
+    public void enableHealthOverride() {
+        RPGEngine.LOGGER.info("Player health override enabled.");
+        this.healthOverrideEnabled = true;
+    }
+
+    @Override
+    public boolean isHealthOverrideEnabled() {
+        return this.healthOverrideEnabled;
+    }
+
+    @Override
+    public void updateOverrideHealth(Player player, float health) {
+        if (!this.healthOverrideEnabled) {
+            return;
+        }
+        player.setHealth(health);
     }
 
     // ------------------------------------------------------------------

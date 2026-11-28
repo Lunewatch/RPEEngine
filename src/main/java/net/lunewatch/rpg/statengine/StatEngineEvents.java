@@ -28,4 +28,5 @@ public class StatEngineEvents {
     public static void load(ServerStartedEvent event) {
         StatEngineImpl.INSTANCE.loadAfterStart();
     }
+
 }

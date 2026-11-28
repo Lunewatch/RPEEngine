@@ -11,14 +11,14 @@ import net.minecraft.world.entity.player.Player;
 public interface StatEngine {
 
     /**
-     * Registers a tick handler. Must be called during mod initialisation, on the common side.
+     * Registers a tick handler. Must be called during mod initialization, on the common side.
      * If no tick handler is registered, the engine will not tick the stat.
      * @param tickFunction the tick function to register
      */
     void registerTickHandler(Function<StatTickContext, Boolean> tickFunction);
 
     /**
-     * Registers a reset handler. Must be called during mod initialisation, on the common side.
+     * Registers a reset handler. Must be called during mod initialization, on the common side.
      * If no reset handler is registered, the engine cannot reset the stat.
      * @param resetFunction the reset function to register
      */
@@ -35,4 +35,22 @@ public interface StatEngine {
      * @return the tick interval
      */
     int getTickInterval();
+
+    /**
+     * Enable health override, this will override the vanilla health system to use a custom health system. If a custom health system is not implemented the player will be invulnerable
+     */
+    void enableHealthOverride();
+
+    /**
+     * Checks if health override is enabled.
+     * @return true if health override is enabled, false otherwise
+     */
+    boolean isHealthOverrideEnabled();
+
+    /**
+     * Update override health for the given player. Only works if health override is enabled.
+     * @param player the player to update the health for
+     * @param health the new health value
+     */
+    void updateOverrideHealth(Player player, float health);
 }
