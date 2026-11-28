@@ -18,6 +18,7 @@ public class ModCreativeTabs {
             .title(net.minecraft.network.chat.Component.translatable("itemGroup." + MODID + ".example_tab"))
             .icon(Items.DIAMOND::getDefaultInstance)
             .displayItems((parameters, output) -> {
+                output.accept(Items.DIAMOND);
             })
             .build());
 

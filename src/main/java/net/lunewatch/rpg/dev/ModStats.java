@@ -2,8 +2,8 @@ package net.lunewatch.rpg.dev;
 
 import net.lunewatch.rpg.RPGEngine;
 import net.lunewatch.rpg.dev.attachments.TestAttachment;
-import net.lunewatch.rpg.statengine.StatRegistry;
-import net.lunewatch.rpg.statengine.StatType;
+import net.lunewatch.rpg.api.stat.StatRegistry;
+import net.lunewatch.rpg.api.stat.StatType;
 
 public final class ModStats {
     private ModStats() {}

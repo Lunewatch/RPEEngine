@@ -1,12 +1,12 @@
 # Roadmap
 [ ] StatEngine - In progress
+    [ ] Player health override system, needs to only activate when given a consumer made attachment for health
 [ ] Chest Menu system
 [ ] Combat system
   [ ] Damage calc
   [ ] Mob wrapper
   [ ] mixin intercepts
   [ ] mob AI
-  [ ] Player health override system, needs to only activate when given a consumer made attachment for health
   [ ] Bosses
     [ ] Boss AI
     [ ] Boss health bar

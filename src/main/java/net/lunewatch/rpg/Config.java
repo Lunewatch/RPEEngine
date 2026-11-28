@@ -31,6 +31,10 @@ public class Config {
             .comment("A list of items to log on common setup.")
             .defineListAllowEmpty("items", List.of("minecraft:iron_ingot"), () -> "", Config::validateItemName);*/
 
+    public static final ModConfigSpec.IntValue STAT_ENGINE_TICK_INTERVAL = BUILDER
+            .comment("The interval in ticks at which the StatEngine will tick. Lower values will result in more frequent stat updates, but may impact performance. WARNING: Changing this value will likely affect game balance.")
+            .defineInRange("statEngineTickInterval", 10, 1, Integer.MAX_VALUE);
+
     static final ModConfigSpec SPEC = BUILDER.build();
 
     private static boolean validateItemName(final Object obj) {

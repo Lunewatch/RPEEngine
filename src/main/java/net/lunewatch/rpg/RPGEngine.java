@@ -1,6 +1,6 @@
 package net.lunewatch.rpg;
 
-import net.lunewatch.rpg.statengine.StatEngine;
+
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
@@ -18,11 +18,9 @@ import net.neoforged.neoforge.event.server.ServerStartingEvent;
 public class RPGEngine {
     public static final String MODID = "rpgengine";
     public static final Logger LOGGER = LogUtils.getLogger();
-    public static StatEngine statEngine;
 
 
     public RPGEngine(IEventBus modEventBus, ModContainer modContainer) {
-        RPGEngine.statEngine = new StatEngine();
         modEventBus.addListener(this::commonSetup);
 
         NeoForge.EVENT_BUS.register(this);

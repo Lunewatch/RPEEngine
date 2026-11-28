@@ -2,6 +2,7 @@ package net.lunewatch.rpg.command;
 
 import com.mojang.brigadier.CommandDispatcher;
 import net.lunewatch.rpg.RPGEngine;
+import net.lunewatch.rpg.api.stat.Stats;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -20,7 +21,7 @@ public class RpgEngineCommand {
             .then(Commands.literal("resetstats")
                 .executes(context -> {
                     Player player = context.getSource().getPlayerOrException();
-                    RPGEngine.statEngine.reset(player);
+                    Stats.engine().reset(player);
                     player.sendSystemMessage(Component.literal(" Your stats have been reset."));
                     return 0;
                 })

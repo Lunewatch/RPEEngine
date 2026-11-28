@@ -1,4 +1,4 @@
-package net.lunewatch.rpg.statengine;
+package net.lunewatch.rpg.api.stat;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -16,6 +16,7 @@ import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.NeoForgeRegistries;
+import org.jetbrains.annotations.ApiStatus;
 
 /**
  * Registers stats (data attachments) under a mod's own namespace. Each mod that uses the
@@ -45,6 +46,10 @@ public final class StatRegistry {
     private final DeferredRegister<AttachmentType<?>> attachments;
     private final List<StatType<?>> statTypes = new ArrayList<>();
 
+    /**
+     * Creates a new stat registry for the given mod id. Each mod should create one of these, and register all its stats through it.
+     * @param modId the mod id
+     */
     public StatRegistry(String modId) {
         this.modId = modId;
         this.attachments = DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, modId);
@@ -55,7 +60,13 @@ public final class StatRegistry {
     // Registration
     // ------------------------------------------------------------------
 
-    /** Wraps a registered attachment as a StatType and records it. */
+    /**
+     * Creates a new stat type for the given attachment and default value. The attachment must be registered through this registry.
+     * @param attachment the attachment to wrap as a stat type
+     * @param defaultValue the default value for this stat type
+     * @return the new stat type
+     * @param <T> the type of the stat
+     */
     private <T> StatType<T> getStatType(
             DeferredHolder<AttachmentType<?>, AttachmentType<T>> attachment, Supplier<T> defaultValue) {
         StatType<T> stat = new StatType<>(attachment, defaultValue);
@@ -63,7 +74,14 @@ public final class StatRegistry {
         return stat;
     }
 
-    /** Fully custom: apply any builder options you need. */
+    /**
+     * Registers a new stat type with the given name, default value, and attachment configuration. The attachment will be registered through this registry.
+     * @param name the name of the stat type, without the mod id prefix
+     * @param defaultValue the default value for this stat type
+     * @param config the configuration for the attachment type
+     * @return the new stat type
+     * @param <T> the type of the stat
+     */
     public <T> StatType<T> register(
             String name, Supplier<T> defaultValue, UnaryOperator<AttachmentType.Builder<T>> config) {
         return getStatType(
@@ -71,7 +89,16 @@ public final class StatRegistry {
                 defaultValue);
     }
 
-    /** Saved to disk, not synced. Server-side data. */
+    /**
+     * Registers a new stat type that is saved to disk, with the given name, default value, and codec. The attachment will be registered through this registry.
+     * This is not synced to clients, for server-side.
+     * @param name the name of the stat type, without the mod id prefix
+     * @param defaultValue the default value for this stat type
+     * @param codec the codec for the stat type
+     * @param copyOnDeath whether the stat should be copied to the player on death
+     * @return the new stat type
+     * @param <T> the type of the stat
+     */
     public <T> StatType<T> saved(String name, Supplier<T> defaultValue, Codec<T> codec, boolean copyOnDeath) {
         return register(name, defaultValue, b -> {
             b.serialize(codec.fieldOf("value"));
@@ -80,7 +107,17 @@ public final class StatRegistry {
         });
     }
 
-    /** Saved to disk and synced to clients. Needed for HUDs and client-visible data. */
+    /**
+     * Registers a new stat type that is synced to clients, with the given name, default value, codec, and stream codec. The attachment will be registered through this registry.
+     * This is synecd to clients, used for HUDS, or anything required to be known by the client. Needs a {@link StreamCodec}.
+     * @param name the name of the stat type, without the mod id prefix
+     * @param defaultValue the default value for this stat type
+     * @param codec the codec for the stat type
+     * @param streamCodec the stream codec for the stat type
+     * @param copyOnDeath whether the stat should be copied to the player on death
+     * @return the new stat type
+     * @param <T> the type of the stat
+     */
     public <T> StatType<T> synced(
             String name, Supplier<T> defaultValue, Codec<T> codec,
             StreamCodec<? super RegistryFriendlyByteBuf, T> streamCodec, boolean copyOnDeath) {
@@ -91,12 +128,22 @@ public final class StatRegistry {
         });
     }
 
-    /** Runtime only: never saved, never synced. */
+    /**
+     * Registers a new stat type that is transient, with the given name and default value. The attachment will be registered through this registry.
+     * This is not saved to disk, and is not synced to clients.
+     * @param name the name of the stat type, without the mod id prefix
+     * @param defaultValue the default value for this stat type
+     * @return the new stat type
+     * @param <T> the type of the stat
+     */
     public <T> StatType<T> transientData(String name, Supplier<T> defaultValue) {
         return register(name, defaultValue, b -> b);
     }
 
-    /** Call once from the owning mod's constructor. */
+    /**
+     * Registers the attachments in this registry with the given mod event bus. This should be called during mod initialization, on the common side.
+     * @param modBus the mod event bus to register with
+     */
     public void register(IEventBus modBus) {
         attachments.register(modBus);
     }
@@ -105,21 +152,25 @@ public final class StatRegistry {
     // Lookup (for the engine)
     // ------------------------------------------------------------------
 
+    @ApiStatus.Internal
     public String getModId() {
         return modId;
     }
 
     /** Stats registered through this registry, in registration order. */
+    @ApiStatus.Internal
     public List<StatType<?>> getStatTypes() {
         return Collections.unmodifiableList(statTypes);
     }
 
     /** Every StatRegistry created by any mod. */
+    @ApiStatus.Internal
     public static List<StatRegistry> getAll() {
         return Collections.unmodifiableList(ALL);
     }
 
     /** Every stat from every mod's registry. */
+    @ApiStatus.Internal
     public static List<StatType<?>> allStatTypes() {
         List<StatType<?>> out = new ArrayList<>();
         for (StatRegistry registry : ALL) out.addAll(registry.statTypes);
