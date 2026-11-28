@@ -5,7 +5,6 @@ import java.util.function.Supplier;
 
 
 import net.lunewatch.rpg.RPGEngine;
-import net.lunewatch.rpg.item.items.test.ExampleItem;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.Item;
@@ -44,8 +43,6 @@ public final class ModItems {
 
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(RPGEngine.MODID);
     // ---------------------------------------------
-
-    public static final DeferredItem<ExampleItem> EXAMPLE_ITEM = item("example_item", ExampleItem::new, Item.Properties::new);
 
     // ---------------------------------------------
 
