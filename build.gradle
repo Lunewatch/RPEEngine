@@ -1,0 +1,174 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.148'
+    id 'idea'
+}
+
+java {
+    withSourcesJar()
+}
+
+tasks.named('wrapper', Wrapper).configure {
+    distributionType = Wrapper.DistributionType.BIN
+}
+
+version = mod_version
+group = mod_group_id
+mod_id = project.mod_id
+
+def noDev = project.hasProperty('noDev')
+def devClassesDir = layout.buildDirectory.dir('classes/java/main/net/lunewatch/rpg/dev').get().asFile
+
+sourceSets {
+    main {
+        java {
+            if (noDev) {
+                exclude 'net/lunewatch/rpg/dev/**'
+            }
+        }
+        resources {
+            if (noDev) {
+                exclude 'assets/rpgengine/dev/**'   // adjust to any dev-only resources
+            }
+
+            srcDir('src/generated/resources')
+
+            exclude("**/*.bbmodel")
+            exclude("src/generated/**/.cache")
+        }
+    }
+}
+
+repositories {
+}
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(25)
+
+neoForge {
+    version = project.neo_version
+
+    runs {
+        client {
+            client()
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+
+        clientProduction {
+            client()
+            gameDirectory = file('runs/clientProduction')   // optional: separate saves
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+
+
+        gameTestServer {
+            type = "gameTestServer"
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+
+        data {
+            clientData()
+            programArguments.addAll '--mod', mod_id, '--all', '--output', file('src/generated/resources/').getAbsolutePath(), '--existing', file('src/main/resources/').getAbsolutePath()
+        }
+
+        configureEach {
+            //systemProperty 'forge.logging.markers', 'REGISTRIES'
+            systemProperty 'mixin.debug', 'false'
+
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+configurations {
+    runtimeClasspath.extendsFrom localRuntime
+}
+
+dependencies {
+}
+
+var generateModMetadata = tasks.register("generateModMetadata", ProcessResources) {
+    var replaceProperties = [
+            minecraft_version      : minecraft_version,
+            minecraft_version_range: minecraft_version_range,
+            neo_version            : neo_version,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_version            : mod_version,
+    ]
+    inputs.properties replaceProperties
+    expand replaceProperties
+    from "src/main/templates"
+    into "build/generated/sources/modMetadata"
+}
+sourceSets.main.resources.srcDir generateModMetadata
+neoForge.ideSyncTask generateModMetadata
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8' 
+}
+
+// Safety guard: refuse to run the production client with dev code compiled in
+tasks.matching { it.name == 'runClientProduction' }.configureEach {
+    doFirst {
+        if (!noDev) {
+            throw new GradleException("Use the 'runClientClean' task, or pass -PnoDev with clean.")
+        }
+        if (devClassesDir.exists()) {
+            throw new GradleException("Dev classes are still compiled in. Check the exclude pattern.")
+        }
+    }
+}
+
+tasks.register('runClientClean', GradleBuild) {
+    group = 'runs'
+    description = 'Cleans and runs the client without dev code'
+    tasks = ['clean', 'runClientProduction']
+    startParameter.projectProperties = [noDev: 'true']
+}
+
+idea {
+    module {
+        downloadSources = true
+        downloadJavadoc = true
+    }
+}
+
+publishing {
+    publications {
+        register('mavenJava', MavenPublication) {
+            from components.java
+            groupId = 'net.lunewatch'
+            artifactId = 'rpgengine'
+            version = version      // or a literal like '1.0.0'0'
+        }
+    }
+    repositories {
+        mavenLocal()     // optional; publishToMavenLocal doesn't need it
+    }
+}
+
+tasks.named('jar') {
+    exclude 'net/lunewatch/rpg/dev/**'
+}
+
+tasks.named('sourcesJar') {
+    exclude 'net/lunewatch/rpg/dev/**'
+}
