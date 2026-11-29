@@ -14,28 +14,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.neoforged.neoforge.registries.DeferredBlock;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
-/**
- * All blocks. block() registers the block and its BlockItem together, so you can't forget
- * the item. Add your own presets (ore(), stone()...) that call it.
- *
- * <pre>
- * Plain block + item:
- *      public static final DeferredBlock&lt;Block&gt; RUBY_ORE = block("ruby_ore",
- *              () -> BlockBehaviour.Properties.of().strength(3.0f).requiresCorrectToolForDrops());
- *
- * Custom block class + item:
- *      public static final DeferredBlock&lt;AltarBlock&gt; ALTAR = block("altar", AltarBlock::new,
- *              () -> BlockBehaviour.Properties.of().strength(5.0f));
- *
- * Block with no item (technical blocks):
- *      public static final DeferredBlock&lt;Block&gt; PORTAL = blockNoItem("portal", Block::new,
- *              BlockBehaviour.Properties::of);
- * </pre>
- *
- * Properties are passed as a Supplier so they are built at registration time. Register via
- * BLOCKS.register(modBus) in your mod constructor, alongside ModItems.ITEMS. Models,
- * blockstates, loot tables and lang entries are still separate (datagen is the easiest route).
- */
+
 public final class ModBlocks {
     private ModBlocks() {}
 

@@ -31,7 +31,7 @@ public interface StatEngine {
     void reset(Player player);
 
     /**
-     * How many ticks between each stat tick. This is the same for all stats.
+     * How many ticks between each stat tick.
      * @return the tick interval
      */
     int getTickInterval();

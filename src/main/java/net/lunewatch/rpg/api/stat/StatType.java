@@ -20,7 +20,7 @@ public record StatType<T>(
 
     /**
      * Returns the id of the stat, e.g. "mana".
-     * @return
+     * @return the id of the stat
      */
     public String id() {
         return attachment.getId().getPath();
@@ -28,7 +28,7 @@ public record StatType<T>(
 
     /**
      * Returns the full id of the stat, e.g. "mymod:mana".
-     * @return
+     * @return the full id of the stat
      */
     public String fullId() {
         return attachment.getId().toString();

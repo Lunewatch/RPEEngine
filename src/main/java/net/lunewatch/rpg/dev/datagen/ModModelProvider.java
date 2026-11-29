@@ -18,5 +18,6 @@ public class ModModelProvider extends ModelProvider {
     protected void registerModels(BlockModelGenerators blockModels, ItemModelGenerators itemModels) {
         // TODO
         //itemModels.generateFlatItem(ModItems.EXAMPLE_ITEM.get(), Items.DIAMOND_SHOVEL, ModelTemplates.FLAT_ITEM);
+        itemModels.generateFlatItem(ModItems.TEST_ITEM.get(), Items.DIAMOND_SHOVEL, ModelTemplates.FLAT_ITEM);
     }
 }

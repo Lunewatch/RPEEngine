@@ -1,14 +1,10 @@
 package net.lunewatch.rpg.dev;
 
 import net.lunewatch.rpg.RPGEngine;
-import net.lunewatch.rpg.api.event.StatChangeEvent;
 import net.lunewatch.rpg.api.event.StatDamageEvent;
-import net.lunewatch.rpg.api.stat.StatType;
 import net.lunewatch.rpg.api.stat.Stats;
-import net.lunewatch.rpg.dev.attachments.TestAttachment;
 import net.lunewatch.rpg.dev.handlers.TestAttachmentHandler;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.Mod;

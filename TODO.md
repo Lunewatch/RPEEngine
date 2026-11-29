@@ -1,6 +1,10 @@
 # Roadmap
-[ ] StatEngine - In progress
-    [ ] Player health override system, needs to only activate when given a consumer made attachment for health
+x - done
+^ - Nearly done
+~ - inprogress
+
+[x] StatEngine
+    [x] Player health override system, needs to only activate when given a consumer made attachment for health
 [ ] Chest Menu system
 [ ] Combat system
   [ ] Damage calc
@@ -21,8 +25,8 @@
     [ ] need to assign plots to each structure
     - also need an id system for each structure, probably a JSON file in resources that maps out structures
     - need to have an id for dimension too, to make sure the JSON file and dimension are in sync
-[ ] Item System
-    [ ] needs to support custom data in the item, should integrate with stat engine to allow items to affect stats
+[x] Item System
+    [x] needs to support custom data in the item, should integrate with stat engine to allow items to affect stats
     [ ] item requirements
     [ ] recursive requirement solver
 [ ] VFX engine

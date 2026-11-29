@@ -14,5 +14,7 @@ public class ModLanguageProvider extends LanguageProvider {
         // Creative Tabs
         this.add("itemGroup." + RPGEngine.MODID + ".example_tab", "Example Tab");
 
+
+        this.add("item." + RPGEngine.MODID + ".test_item", "Test Item");
     }
 }
