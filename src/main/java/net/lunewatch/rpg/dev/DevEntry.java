@@ -2,8 +2,10 @@ package net.lunewatch.rpg.dev;
 
 import net.lunewatch.rpg.RPGEngine;
 import net.lunewatch.rpg.api.event.StatDamageEvent;
+import net.lunewatch.rpg.api.item.ItemStatProvider;
 import net.lunewatch.rpg.api.stat.Stats;
 import net.lunewatch.rpg.dev.handlers.TestAttachmentHandler;
+import net.lunewatch.rpg.registry.ModDataComponents;
 import net.minecraft.network.chat.Component;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -20,12 +22,13 @@ public class DevEntry {
     public DevEntry(IEventBus modBus) {
         RPGEngine.LOGGER.info("Loaded Development entry point, if you are using this as a library then you have done something wrong!");
         ModStats.STATS.register(modBus);
-        ModDataComponents.COMPONENTS.register(modBus);
         ModBlocks.BLOCKS.register(modBus);
         ModItems.ITEMS.register(modBus);
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modBus);
 
         Stats.engine().enableHealthOverride();
+
+        ItemStatProvider.register();
 
         NeoForge.EVENT_BUS.register(this);
 

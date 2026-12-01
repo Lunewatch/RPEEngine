@@ -1,7 +1,12 @@
 package net.lunewatch.rpg.api.stat;
 
+import java.util.List;
 import java.util.function.Function;
+import java.util.function.ToDoubleFunction;
 
+import net.lunewatch.rpg.api.item.StatMod;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -53,4 +58,31 @@ public interface StatEngine {
      * @param health the new health value
      */
     void updateOverrideHealth(Player player, float health);
+
+    /**
+     * Registers a stat provider. Must be called during mod initialization, on the common side.
+     * @param id
+     * @param priority
+     * @param provider
+     */
+    void registerStatProvider(Identifier id, int priority, StatProvider provider);
+
+    default void registerStatProvider(Identifier id, StatProvider provider) {
+        registerStatProvider(id, 0, provider);
+    }
+
+    List<StatMod> collectMods(LivingEntity entity);
+    List<StatMod> collectMods(LivingEntity entity, Identifier stat);
+
+    /** Tells the engine how to read and write one numeric stat inside a stat container. */
+    <T> void bindStat(StatType<T> container, Identifier stat, StatSetter<T> setter);
+
+    /**
+     * The one function that applies stats: reads the container's base value, collects mods from
+     * every provider, combines them, and returns the effective value. The base is never changed.
+     */
+    <T> T apply(LivingEntity entity, StatType<T> container);
+
+    /** Applies every bound container for the entity. */
+    void refresh(LivingEntity entity);
 }

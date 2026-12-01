@@ -1,9 +1,10 @@
-package net.lunewatch.rpg.dev;
+package net.lunewatch.rpg.registry;
 
 
 import com.mojang.serialization.Codec;
 
 import net.lunewatch.rpg.RPGEngine;
+import net.lunewatch.rpg.api.item.ItemStatMods;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.network.RegistryFriendlyByteBuf;
@@ -54,20 +55,30 @@ public final class ModDataComponents {
     public static final DeferredRegister.DataComponents COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, RPGEngine.MODID);
 
-    /** Saved to disk only. The client never sees it. */
+    public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemStatMods>> STAT_MODS =
+        synced("stat_mods", ItemStatMods.CODEC, ItemStatMods.STREAM_CODEC);
+
+
+    /**
+     * Creates a new persistent data component.
+     */
     public static <T> DeferredHolder<DataComponentType<?>, DataComponentType<T>> persistent(
             String name, Codec<T> codec) {
         return COMPONENTS.registerComponentType(name, b -> b.persistent(codec));
     }
 
-    /** Saved to disk and synced to the client. Use this for most things. */
+    /**
+     * Creates a new persistent and network-synchronized data component. The stream codec is used
+     */
     public static <T> DeferredHolder<DataComponentType<?>, DataComponentType<T>> synced(
             String name, Codec<T> codec, StreamCodec<? super RegistryFriendlyByteBuf, T> streamCodec) {
         return COMPONENTS.registerComponentType(name,
                 b -> b.persistent(codec).networkSynchronized(streamCodec));
     }
 
-    /** Marker component with no data (present or absent). */
+    /**
+     * Creates a new flag data component. A flag has no data, it is either present or absent.
+     */
     public static DeferredHolder<DataComponentType<?>, DataComponentType<Unit>> flag(String name) {
         return synced(name, Unit.CODEC, Unit.STREAM_CODEC);
     }

@@ -1,5 +1,6 @@
 package net.lunewatch.rpg;
 
+import net.lunewatch.rpg.registry.ModDataComponents;
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
@@ -21,6 +22,7 @@ public class RPGEngine {
 
     public RPGEngine(IEventBus modEventBus, ModContainer modContainer) {
         modEventBus.addListener(this::commonSetup);
+        ModDataComponents.COMPONENTS.register(modEventBus);
 
         NeoForge.EVENT_BUS.register(this);
 

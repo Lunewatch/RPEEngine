@@ -1,19 +1,13 @@
 package net.lunewatch.rpg.dev.items;
 
 import net.lunewatch.rpg.api.item.ItemStatMods;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
-import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.tooltip.TooltipComponent;
+
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.TooltipDisplay;
-import net.minecraft.world.level.Level;
 
-import java.util.Optional;
 import java.util.function.Consumer;
 
 public class BaseItem extends Item {
@@ -27,6 +21,16 @@ public class BaseItem extends Item {
 
     @Override
     public void appendHoverText(ItemStack itemStack, TooltipContext context, TooltipDisplay display, Consumer<Component> builder, TooltipFlag tooltipFlag) {
-        statMods.lore().forEach(builder);
+        super.appendHoverText(itemStack, context, display, builder, tooltipFlag);
+        for (Component line : ItemStatMods.get(itemStack).lore()) {
+            builder.accept(line);
+        }
+    }
+
+    @Override
+    public ItemStack getDefaultInstance() {
+        ItemStack stack = super.getDefaultInstance();
+        ItemStatMods.set(stack, statMods);
+        return stack;
     }
 }

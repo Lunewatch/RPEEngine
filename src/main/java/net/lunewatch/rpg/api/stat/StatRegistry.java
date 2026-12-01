@@ -1,8 +1,7 @@
 package net.lunewatch.rpg.api.stat;
 
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
+import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -11,6 +10,7 @@ import com.mojang.serialization.Codec;
 
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.Identifier;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -41,6 +41,7 @@ import org.jetbrains.annotations.ApiStatus;
 public final class StatRegistry {
 
     private static final List<StatRegistry> ALL = new CopyOnWriteArrayList<>();
+    private static final Map<Identifier, StatType<?>> BY_ID = new ConcurrentHashMap<>();
 
     private final String modId;
     private final DeferredRegister<AttachmentType<?>> attachments;
@@ -71,6 +72,7 @@ public final class StatRegistry {
             DeferredHolder<AttachmentType<?>, AttachmentType<T>> attachment, Supplier<T> defaultValue) {
         StatType<T> stat = new StatType<>(attachment, defaultValue);
         statTypes.add(stat);
+        BY_ID.put(attachment.getId(), stat);
         return stat;
     }
 
@@ -146,6 +148,15 @@ public final class StatRegistry {
      */
     public void register(IEventBus modBus) {
         attachments.register(modBus);
+    }
+
+    /**
+     * Finds a stat type by its registered id. Returns an empty optional if no stat type is registered with the given id.
+     * @param id the id of the stat type to find
+     * @return an optional containing the stat type, or empty if not found
+     */
+    public static Optional<StatType<?>> find(Identifier id) {
+        return Optional.ofNullable(BY_ID.get(id));
     }
 
     // ------------------------------------------------------------------

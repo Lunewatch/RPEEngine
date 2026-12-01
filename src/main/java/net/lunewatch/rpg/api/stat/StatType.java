@@ -3,6 +3,7 @@ package net.lunewatch.rpg.api.stat;
 import java.util.function.Supplier;
 
 import net.lunewatch.rpg.api.event.StatChangeEvent;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.Entity;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
@@ -32,6 +33,14 @@ public record StatType<T>(
      */
     public String fullId() {
         return attachment.getId().toString();
+    }
+
+    /**
+     * Returns the identifier of the stat, e.g. "mymod:mana".
+     * @return the identifier of the stat
+     */
+    public Identifier identifier() {
+        return attachment.getId();
     }
 
     /**

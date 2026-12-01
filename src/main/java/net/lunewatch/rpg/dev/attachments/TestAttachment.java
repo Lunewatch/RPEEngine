@@ -13,4 +13,8 @@ public record TestAttachment(int value) {
 
     public static final StreamCodec<RegistryFriendlyByteBuf, TestAttachment> STREAM_CODEC =
             StreamCodec.composite(ByteBufCodecs.VAR_INT, TestAttachment::value, TestAttachment::new);
+
+    public final TestAttachment withValue(int newValue) {
+        return new TestAttachment(newValue);
+    }
 }
