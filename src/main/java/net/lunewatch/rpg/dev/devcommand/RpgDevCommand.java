@@ -4,7 +4,6 @@ import com.mojang.brigadier.CommandDispatcher;
 import net.lunewatch.rpg.RPGEngine;
 import net.lunewatch.rpg.api.stat.Stats;
 import net.lunewatch.rpg.dev.ModStats;
-import net.lunewatch.rpg.dev.attachments.TestAttachment;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -23,8 +22,8 @@ public class RpgDevCommand {
             .then(Commands.literal("viewstats")
                 .executes(context -> {
                     Player player = context.getSource().getPlayerOrException();
-                    TestAttachment testAttachment = ModStats.TEST.get(player);
-                    player.sendSystemMessage(Component.literal(" Your test stat value is: " + testAttachment.value()));
+                    double value = Stats.engine().get(player, ModStats.TEST);
+                    player.sendSystemMessage(Component.literal("Your test stat value is: " + value));
                     return 0;
                 })
             )

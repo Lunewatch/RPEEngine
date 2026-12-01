@@ -5,12 +5,14 @@ import net.minecraft.world.entity.player.Player;
 import net.neoforged.bus.api.Event;
 import net.neoforged.bus.api.ICancellableEvent;
 
-/**
- * StatEngine events.
- */
+/** Base event for damage intercepted by the optional health override. */
 public abstract class StatDamageEvent extends Event {
     private final Player player;
 
+    /**
+     * Creates an event associated with a player.
+     * @param player player associated with the event
+     */
     protected StatDamageEvent(Player player) {
         this.player = player;
     }
@@ -24,8 +26,9 @@ public abstract class StatDamageEvent extends Event {
     }
 
     /**
-     * Fired when a player takes damage and health override is enabled.
-     * No damage is applied by the StatEngine.
+     * Fired on the server when player damage is intercepted by the health
+     * override. No damage is applied by the engine; canceling suppresses the
+     * damage broadcast, but vanilla damage is canceled regardless.
      */
     public static class onDamage extends StatDamageEvent implements ICancellableEvent {
         private final float damage;

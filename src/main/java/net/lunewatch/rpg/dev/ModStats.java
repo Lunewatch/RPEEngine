@@ -1,16 +1,14 @@
 package net.lunewatch.rpg.dev;
 
 import net.lunewatch.rpg.RPGEngine;
-import net.lunewatch.rpg.dev.attachments.TestAttachment;
+import net.lunewatch.rpg.api.stat.NumericStat;
 import net.lunewatch.rpg.api.stat.StatRegistry;
-import net.lunewatch.rpg.api.stat.StatType;
 
 public final class ModStats {
+    private static final StatRegistry STATS = new StatRegistry(RPGEngine.MODID);
+    public static final NumericStat TEST = STATS.register("test/value", 10, -10000, 10000);
+    public static final NumericStat SERVER_ONLY = STATS.register("test/server_only", 7, 0, 100,
+            NumericStat.Visibility.SERVER_ONLY);
+
     private ModStats() {}
-
-    public static final StatRegistry STATS = new StatRegistry(RPGEngine.MODID);  // must be first
-
-    public static final StatType<TestAttachment> TEST =
-            STATS.synced("test_attachment", () -> new TestAttachment(0),
-                    TestAttachment.CODEC, TestAttachment.STREAM_CODEC, true);
 }

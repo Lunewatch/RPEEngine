@@ -1,88 +1,96 @@
 package net.lunewatch.rpg.api.stat;
 
-import java.util.List;
-import java.util.function.Function;
-import java.util.function.ToDoubleFunction;
-
-import net.lunewatch.rpg.api.item.StatMod;
+import java.util.OptionalDouble;
+import java.util.Optional;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
 
 /**
- * The public face of the stat engine. Get the instance from Stats.engine().
- * Anything not on this interface is internal and may change without notice.
+ * Access to server-authoritative numeric stats and their client snapshots.
+ * Register providers and definitions on both physical sides during initialization.
+ * Entity operations must run on the appropriate logical-side game thread.
  */
 public interface StatEngine {
+    /**
+     * Registers a provider before entities are loaded. Providers run in ascending
+     * priority order, then by identifier.
+     *
+     * @param id unique provider identifier
+     * @param priority provider ordering priority
+     * @param provider source of changes for an entity
+     * @throws IllegalArgumentException if the identifier is already registered
+     * @throws IllegalStateException if entities have already been loaded
+     */
+    void registerProvider(Identifier id, int priority, StatProvider provider);
 
     /**
-     * Registers a tick handler. Must be called during mod initialization, on the common side.
-     * If no tick handler is registered, the engine will not tick the stat.
-     * @param tickFunction the tick function to register
+     * Registers a provider with priority zero.
+     * @param id unique provider identifier
+     * @param provider source of changes for an entity
+     * @throws IllegalArgumentException if the identifier is already registered
+     * @throws IllegalStateException if entities have already been loaded
      */
-    void registerTickHandler(Function<StatTickContext, Boolean> tickFunction);
-
-    /**
-     * Registers a reset handler. Must be called during mod initialization, on the common side.
-     * If no reset handler is registered, the engine cannot reset the stat.
-     * @param resetFunction the reset function to register
-     */
-    void registerResetHandler(Function<Player, Boolean> resetFunction);
-
-    /**
-     * Resets the stat for the given player. This will call all registered reset handlers.
-     * @param player the player to reset the stat for
-     */
-    void reset(Player player);
-
-    /**
-     * How many ticks between each stat tick.
-     * @return the tick interval
-     */
-    int getTickInterval();
-
-    /**
-     * Enable health override, this will override the vanilla health system to use a custom health system. If a custom health system is not implemented the player will be invulnerable
-     */
-    void enableHealthOverride();
-
-    /**
-     * Checks if health override is enabled.
-     * @return true if health override is enabled, false otherwise
-     */
-    boolean isHealthOverrideEnabled();
-
-    /**
-     * Update override health for the given player. Only works if health override is enabled.
-     * @param player the player to update the health for
-     * @param health the new health value
-     */
-    void updateOverrideHealth(Player player, float health);
-
-    /**
-     * Registers a stat provider. Must be called during mod initialization, on the common side.
-     * @param id
-     * @param priority
-     * @param provider
-     */
-    void registerStatProvider(Identifier id, int priority, StatProvider provider);
-
-    default void registerStatProvider(Identifier id, StatProvider provider) {
-        registerStatProvider(id, 0, provider);
+    default void registerProvider(Identifier id, StatProvider provider) {
+        registerProvider(id, 0, provider);
     }
 
-    List<StatMod> collectMods(LivingEntity entity);
-    List<StatMod> collectMods(LivingEntity entity, Identifier stat);
-
-    /** Tells the engine how to read and write one numeric stat inside a stat container. */
-    <T> void bindStat(StatType<T> container, Identifier stat, StatSetter<T> setter);
+    /**
+     * Returns the effective value on the logical server, recalculating dirty
+     * contributions first.
+     * @param entity entity whose stat is read
+     * @param stat registered numeric definition
+     * @return effective value clamped to the resolved bounds
+     * @throws IllegalArgumentException if called on the client or the stat is unregistered
+     * @throws IllegalStateException if a provider fails or calculation is recursive
+     */
+    double get(LivingEntity entity, NumericStat stat);
 
     /**
-     * The one function that applies stats: reads the container's base value, collects mods from
-     * every provider, combines them, and returns the effective value. The base is never changed.
+     * Returns the effective value and resolved bounds on the logical server,
+     * recalculating dirty contributions first.
+     * @param entity entity whose stat is read
+     * @param stat registered numeric definition
+     * @return effective value and provider-adjusted bounds
+     * @throws IllegalArgumentException if called on the client, the stat is unregistered,
+     *         or the calculated result is invalid
+     * @throws IllegalStateException if a provider fails or calculation is recursive
      */
-    <T> T apply(LivingEntity entity, StatType<T> container);
+    StatValue getState(LivingEntity entity, NumericStat stat);
 
-    /** Applies every bound container for the entity. */
-    void refresh(LivingEntity entity);
+    /**
+     * Reads the latest synchronized value on the logical client.
+     * @param entity client entity whose stat is read
+     * @param stat registered numeric definition
+     * @return the value, or empty before synchronization or for a server-only stat
+     * @throws IllegalArgumentException if called on the server or the stat is unregistered
+     */
+    OptionalDouble getClient(LivingEntity entity, NumericStat stat);
+
+    /**
+     * Reads the latest synchronized value and bounds on the logical client.
+     * @param entity client entity whose stat is read
+     * @param stat registered numeric definition
+     * @return the snapshot, or empty before synchronization or for a server-only stat
+     * @throws IllegalArgumentException if called on the server or the stat is unregistered
+     */
+    Optional<StatValue> getClientState(LivingEntity entity, NumericStat stat);
+
+    /**
+     * Marks a provider's contributions dirty for a server entity. Call this after
+     * changing any state read by the provider; recalculation occurs on the next
+     * server read or tick.
+     * @param entity entity whose contributions changed
+     * @param provider registered provider identifier
+     * @throws IllegalArgumentException if called on the client or the provider is unknown
+     * @throws IllegalStateException if called during calculation for this entity
+     */
+    void invalidateProvider(LivingEntity entity, Identifier provider);
+
+    /**
+     * Marks all provider contributions dirty for a server entity.
+     * @param entity entity to recalculate
+     * @throws IllegalArgumentException if called on the client
+     * @throws IllegalStateException if called during calculation for this entity
+     */
+    void invalidate(LivingEntity entity);
 }

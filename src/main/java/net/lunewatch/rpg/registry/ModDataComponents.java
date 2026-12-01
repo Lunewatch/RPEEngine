@@ -14,7 +14,7 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 
 /**
- * Data components: per-ItemStack data. Items only. For players/entities use ModAttachments.
+ * Data components: per-ItemStack data. Items only; entity data uses attachments.
  *
  * <pre>
  * 1. Make a value type (a record, so it is immutable and has equals/hashCode):
@@ -52,15 +52,21 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 public final class ModDataComponents {
     private ModDataComponents() {}
 
+    /** Deferred register for components in the RPGEngine namespace. */
     public static final DeferredRegister.DataComponents COMPONENTS =
             DeferredRegister.createDataComponents(Registries.DATA_COMPONENT_TYPE, RPGEngine.MODID);
 
+    /** Component type containing an item's stat modifiers. */
     public static final DeferredHolder<DataComponentType<?>, DataComponentType<ItemStatMods>> STAT_MODS =
         synced("stat_mods", ItemStatMods.CODEC, ItemStatMods.STREAM_CODEC);
 
 
     /**
-     * Creates a new persistent data component.
+     * Registers a persistent data component in the RPGEngine namespace.
+     * @param name component name
+     * @param codec persistent value codec
+     * @param <T> component value type
+     * @return deferred holder for the component type
      */
     public static <T> DeferredHolder<DataComponentType<?>, DataComponentType<T>> persistent(
             String name, Codec<T> codec) {
@@ -68,7 +74,13 @@ public final class ModDataComponents {
     }
 
     /**
-     * Creates a new persistent and network-synchronized data component. The stream codec is used
+     * Registers a persistent and network-synchronized data component in the
+     * RPGEngine namespace.
+     * @param name component name
+     * @param codec persistent value codec
+     * @param streamCodec network value codec
+     * @param <T> component value type
+     * @return deferred holder for the component type
      */
     public static <T> DeferredHolder<DataComponentType<?>, DataComponentType<T>> synced(
             String name, Codec<T> codec, StreamCodec<? super RegistryFriendlyByteBuf, T> streamCodec) {
@@ -78,6 +90,8 @@ public final class ModDataComponents {
 
     /**
      * Creates a new flag data component. A flag has no data, it is either present or absent.
+     * @param name component name in the RPGEngine namespace
+     * @return deferred holder for the flag component type
      */
     public static DeferredHolder<DataComponentType<?>, DataComponentType<Unit>> flag(String name) {
         return synced(name, Unit.CODEC, Unit.STREAM_CODEC);

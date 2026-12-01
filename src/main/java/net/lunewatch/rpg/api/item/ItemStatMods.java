@@ -45,14 +45,23 @@ import net.minecraft.world.item.ItemStack;
  * ItemStatMods.modify(stack, m -> m.replace(StatMod.of(STRENGTH, Component.literal("Strength"), 4).withSource(REFORGE)));
  * ItemStatMods.modify(stack, m -> m.removeSource(REFORGE));   // leaves mods from other sources alone
  * ItemStatMods.set(stack, ItemStatMods.worn(EquipmentSlot.HEAD, StatMod.of(DEFENSE, Component.literal("Defense"), 5)));
- * ItemStatMods.clear(stack);   // back to the item's default
+ * ItemStatMods.clear(stack);   // remove the component
  * </pre>
  *
  * Stacks only save what differs from the item's default. Stacks with different mods do not
  * merge. Lore: mods.lore() gives one colored line per mod; pass a formatter for full control.
+ *
+ * @param slots equipment slots in which all of these modifiers are active
+ * @param mods modifiers carried by the stack
  */
 public record ItemStatMods(Set<EquipmentSlot> slots, List<StatMod> mods) {
 
+    /**
+     * Creates an immutable copy of the slot set and modifier list.
+     * @param slots active equipment slots
+     * @param mods modifiers carried by the stack
+     * @throws NullPointerException if a collection or one of its elements is null
+     */
     public ItemStatMods {
         slots = Set.copyOf(slots);
         mods = List.copyOf(mods);
@@ -79,11 +88,13 @@ public record ItemStatMods(Set<EquipmentSlot> slots, List<StatMod> mods) {
     private static final StreamCodec<ByteBuf, Set<EquipmentSlot>> SLOTS_STREAM =
             SLOT_STREAM.apply(ByteBufCodecs.list()).map(list -> Set.copyOf(list), set -> List.copyOf(set));
 
+    /** Persistent encoding of slots and modifiers. */
     public static final Codec<ItemStatMods> CODEC = RecordCodecBuilder.create(i -> i.group(
             SLOTS_CODEC.optionalFieldOf("slots", Set.of()).forGetter(ItemStatMods::slots),
             StatMod.CODEC.listOf().optionalFieldOf("mods", List.of()).forGetter(ItemStatMods::mods)
     ).apply(i, ItemStatMods::new));
 
+    /** Network encoding of slots and modifiers. */
     public static final StreamCodec<RegistryFriendlyByteBuf, ItemStatMods> STREAM_CODEC = StreamCodec.composite(
             SLOTS_STREAM, ItemStatMods::slots,
             StatMod.STREAM_CODEC.apply(ByteBufCodecs.list()), ItemStatMods::mods,
@@ -93,31 +104,54 @@ public record ItemStatMods(Set<EquipmentSlot> slots, List<StatMod> mods) {
     // Stack access
     // ------------------------------------------------------------------
 
-    /** The registered component type. Only call after registration (inside a Supplier or event). */
+    /**
+     * Returns the registered component type. Call only after registration.
+     * @return the stat-modifier component type
+     */
     public static DataComponentType<ItemStatMods> type() {
         return ModDataComponents.STAT_MODS.get();
     }
 
-    /** The stack's mods, or EMPTY if it has none. Never null. */
+    /**
+     * Reads a stack's effective component.
+     * @param stack item stack to inspect
+     * @return the component, or {@link #EMPTY} when absent
+     */
     public static ItemStatMods get(ItemStack stack) {
         return stack.getOrDefault(type(), EMPTY);
     }
 
+    /**
+     * Checks whether a stack has the component.
+     * @param stack item stack to inspect
+     * @return whether the component is present
+     */
     public static boolean has(ItemStack stack) {
         return stack.has(type());
     }
 
-    /** Replaces the stack's mods. Do this on the server so it saves and syncs. */
+    /**
+     * Replaces the stack's component. Make persistent changes on the server.
+     * @param stack item stack to update
+     * @param mods replacement component
+     */
     public static void set(ItemStack stack, ItemStatMods mods) {
         stack.set(type(), mods);
     }
 
-    /** Reads, transforms and writes back the stack's mods. */
+    /**
+     * Reads, transforms, and writes back the stack's component.
+     * @param stack item stack to update
+     * @param change transformation applied to the current component or {@link #EMPTY}
+     */
     public static void modify(ItemStack stack, UnaryOperator<ItemStatMods> change) {
         stack.set(type(), change.apply(get(stack)));
     }
 
-    /** Removes the stack's own value, so it falls back to the item's default (or EMPTY). */
+    /**
+     * Removes the component from the stack.
+     * @param stack item stack to update
+     */
     public static void clear(ItemStack stack) {
         stack.remove(type());
     }
@@ -126,12 +160,21 @@ public record ItemStatMods(Set<EquipmentSlot> slots, List<StatMod> mods) {
     // Factories
     // ------------------------------------------------------------------
 
-    /** Mods active while held in the main hand. */
+    /**
+     * Creates modifiers active in the main hand.
+     * @param mods modifiers carried by the stack
+     * @return a new component
+     */
     public static ItemStatMods held(StatMod... mods) {
         return new ItemStatMods(HELD, List.of(mods));
     }
 
-    /** Mods active while worn in the given slot. */
+    /**
+     * Creates modifiers active in one equipment slot.
+     * @param slot active equipment slot
+     * @param mods modifiers carried by the stack
+     * @return a new component
+     */
     public static ItemStatMods worn(EquipmentSlot slot, StatMod... mods) {
         return new ItemStatMods(Set.of(slot), List.of(mods));
     }
@@ -140,7 +183,11 @@ public record ItemStatMods(Set<EquipmentSlot> slots, List<StatMod> mods) {
     // Immutable updates (each returns a new instance)
     // ------------------------------------------------------------------
 
-    /** Appends a mod. Several mods may share one stat id. */
+    /**
+     * Returns a copy with a modifier appended; several modifiers may share a stat.
+     * @param mod modifier to append
+     * @return the modified copy
+     */
     public ItemStatMods add(StatMod mod) {
         List<StatMod> copy = new ArrayList<>(mods);
         copy.add(mod);
@@ -149,39 +196,60 @@ public record ItemStatMods(Set<EquipmentSlot> slots, List<StatMod> mods) {
 
     /**
      * Removes existing mods for the same stat, from the same source (two unset sources count as
-     * the same), with the same operation, then adds this one. Mods from other sources or with
+     * the same), with the same operation and target, then adds this one. Mods from other sources or with
      * other operations are left alone.
+     * @param mod replacement modifier
+     * @return the modified copy
      */
     public ItemStatMods replace(StatMod mod) {
         List<StatMod> copy = new ArrayList<>(mods);
         copy.removeIf(existing -> existing.stat().equals(mod.stat())
                 && existing.operation() == mod.operation()
+                && existing.target() == mod.target()
                 && Objects.equals(existing.source(), mod.source()));
         copy.add(mod);
         return new ItemStatMods(slots, copy);
     }
 
-    /** Removes every mod for the given stat, whatever its source. */
+    /**
+     * Removes every modifier for a stat, regardless of source.
+     * @param stat stat identifier
+     * @return the modified copy
+     */
     public ItemStatMods remove(Identifier stat) {
         List<StatMod> copy = new ArrayList<>(mods);
         copy.removeIf(existing -> existing.stat().equals(stat));
         return new ItemStatMods(slots, copy);
     }
 
-    /** Removes mods for the given stat that came from the given source. */
+    /**
+     * Removes modifiers for a stat from a particular source.
+     * @param stat stat identifier
+     * @param source non-null source identifier
+     * @return the modified copy
+     */
     public ItemStatMods remove(Identifier stat, Identifier source) {
         List<StatMod> copy = new ArrayList<>(mods);
         copy.removeIf(existing -> existing.stat().equals(stat) && source.equals(existing.source()));
         return new ItemStatMods(slots, copy);
     }
 
-    /** Removes every mod that came from the given source. */
+    /**
+     * Removes every modifier from a particular source.
+     * @param source non-null source identifier
+     * @return the modified copy
+     */
     public ItemStatMods removeSource(Identifier source) {
         List<StatMod> copy = new ArrayList<>(mods);
         copy.removeIf(existing -> source.equals(existing.source()));
         return new ItemStatMods(slots, copy);
     }
 
+    /**
+     * Copies the component with a different set of active slots.
+     * @param newSlots replacement active slots
+     * @return the modified copy
+     */
     public ItemStatMods withSlots(Set<EquipmentSlot> newSlots) {
         return new ItemStatMods(newSlots, mods);
     }
@@ -190,31 +258,52 @@ public record ItemStatMods(Set<EquipmentSlot> slots, List<StatMod> mods) {
     // Queries and lore
     // ------------------------------------------------------------------
 
+    /**
+     * Checks whether the component is active in a slot.
+     * @param slot equipment slot
+     * @return whether the slot is active
+     */
     public boolean isActiveIn(EquipmentSlot slot) {
         return slots.contains(slot);
     }
 
-    /** Every mod for the given stat. */
+    /**
+     * Finds modifiers for a stat.
+     * @param stat stat identifier
+     * @return matching modifiers
+     */
     public List<StatMod> forStat(Identifier stat) {
         return mods.stream().filter(mod -> mod.stat().equals(stat)).toList();
     }
 
-    /** Every mod that came from the given source. */
+    /**
+     * Finds modifiers from a source.
+     * @param source non-null source identifier
+     * @return matching modifiers
+     */
     public List<StatMod> fromSource(Identifier source) {
         return mods.stream().filter(mod -> source.equals(mod.source())).toList();
     }
 
-    /** Every mod that works in the given slot. */
+    /**
+     * Gets modifiers active in a slot.
+     * @param slot equipment slot
+     * @return all modifiers if the slot is active, otherwise an empty list
+     */
     public List<StatMod> activeIn(EquipmentSlot slot) {
         return isActiveIn(slot) ? mods : List.of();
     }
 
-    /** One line per mod using each mod's own colors, e.g. "Strength +10". */
+    /** @return one formatted lore line per modifier */
     public List<Component> lore() {
         return lore(StatMod::toComponent);
     }
 
-    /** One line per mod, formatted however you like. */
+    /**
+     * Formats each modifier as a lore line.
+     * @param formatter formatter applied to each modifier
+     * @return one formatted component per modifier
+     */
     public List<Component> lore(Function<StatMod, Component> formatter) {
         List<Component> lines = new ArrayList<>();
         for (StatMod mod : mods) {

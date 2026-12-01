@@ -1,214 +1,228 @@
 package net.lunewatch.rpg.statengine;
 
-import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.ToDoubleFunction;
-
-import net.lunewatch.rpg.Config;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.OptionalDouble;
+import java.util.Optional;
+import java.util.Set;
 import net.lunewatch.rpg.RPGEngine;
-import net.lunewatch.rpg.api.item.StatMod;
-import net.lunewatch.rpg.api.stat.*;
-import net.minecraft.network.chat.Component;
+import net.lunewatch.rpg.api.event.StatChangeEvent;
+import net.lunewatch.rpg.api.stat.NumericStat;
+import net.lunewatch.rpg.api.stat.StatChange;
+import net.lunewatch.rpg.api.stat.StatEngine;
+import net.lunewatch.rpg.api.stat.StatProvider;
+import net.lunewatch.rpg.api.stat.StatRegistry;
+import net.lunewatch.rpg.api.stat.StatValue;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.player.Player;
-
+import net.neoforged.neoforge.common.NeoForge;
 
 public final class StatEngineImpl implements StatEngine {
     public static final StatEngineImpl INSTANCE = new StatEngineImpl();
 
-    private final List<Function<StatTickContext, Boolean>> statTickFunctions = new CopyOnWriteArrayList<>();
-    private final List<Function<Player, Boolean>> statResetFunctions = new CopyOnWriteArrayList<>();
-    private final List<UUID> trackedPlayers = new ArrayList<>();
-
     private record ProviderEntry(Identifier id, int priority, StatProvider provider) {}
-    private final List<ProviderEntry> statProviders = new CopyOnWriteArrayList<>();
 
-    private record Binding<T>(Identifier stat, StatSetter<T> setter) {}
-    private final Map<Identifier, List<Binding<?>>> bindings = new ConcurrentHashMap<>();
-    private final Map<Identifier, StatType<?>> boundContainers = new ConcurrentHashMap<>();
+    private static final class EntityState {
+        private final Map<Identifier, List<StatChange>> contributions = new HashMap<>();
+        private final Set<Identifier> dirty = new HashSet<>();
+        private Map<Identifier, StatValue> values = Map.of();
+        private boolean initialized;
+        private boolean calculating;
+    }
 
-
-    public boolean healthOverrideEnabled = false;
-
-    private int tickInterval = 10;
-    private int tickCounter = 0;
+    private final List<ProviderEntry> providers = new ArrayList<>();
+    private final Map<LivingEntity, EntityState> states = new IdentityHashMap<>();
 
     private StatEngineImpl() {}
 
-    // ------------------------------------------------------------------
-    // Public API (StatEngine)
-    // ------------------------------------------------------------------
-
     @Override
-    public void registerTickHandler(Function<StatTickContext, Boolean> tickFunction) {
-        this.statTickFunctions.add(tickFunction);
-    }
-
-    @Override
-    public void registerResetHandler(Function<Player, Boolean> resetFunction) {
-        this.statResetFunctions.add(resetFunction);
-    }
-
-    @Override
-    public void reset(Player player) {
-        for (Function<Player, Boolean> resetFunction : this.statResetFunctions) {
-            resetFunction.apply(player);
+    public synchronized void registerProvider(Identifier id, int priority, StatProvider provider) {
+        Objects.requireNonNull(id, "id");
+        Objects.requireNonNull(provider, "provider");
+        if (providers.stream().anyMatch(entry -> entry.id().equals(id))) {
+            throw new IllegalArgumentException("Duplicate stat provider " + id);
         }
-    }
-
-    @Override
-    public int getTickInterval() {
-        return this.tickInterval;
-    }
-
-    @Override
-    public void enableHealthOverride() {
-        RPGEngine.LOGGER.info("Player health override enabled.");
-        this.healthOverrideEnabled = true;
-    }
-
-    @Override
-    public boolean isHealthOverrideEnabled() {
-        return this.healthOverrideEnabled;
-    }
-
-    @Override
-    public void updateOverrideHealth(Player player, float health) {
-        if (!this.healthOverrideEnabled) {
-            return;
+        if (!states.isEmpty()) {
+            throw new IllegalStateException("Stat providers must be registered before entities are loaded");
         }
-        player.setHealth(health);
-    }
-
-
-    @Override
-    public synchronized void registerStatProvider(Identifier id, int priority, StatProvider provider) {
-        statProviders.add(new ProviderEntry(id, priority, provider));
-        statProviders.sort(Comparator.comparingInt(ProviderEntry::priority)
-            .thenComparing(entry -> entry.id().toString()));
+        providers.add(new ProviderEntry(id, priority, provider));
+        providers.sort(Comparator.comparingInt(ProviderEntry::priority).thenComparing(entry -> entry.id().toString()));
     }
 
     @Override
-    public List<StatMod> collectMods(LivingEntity entity) {
-        List<StatMod> out = new ArrayList<>();
-        for (ProviderEntry entry : statProviders) {
-            try {
-                entry.provider().provide(entity,
-                    mod -> out.add(mod.source() == null ? mod.withSource(entry.id()) : mod));
-            } catch (RuntimeException e) {
-                RPGEngine.LOGGER.error("Stat mod provider {} failed", entry.id(), e);
+    public double get(LivingEntity entity, NumericStat stat) {
+        return getState(entity, stat).value();
+    }
+
+    @Override
+    public StatValue getState(LivingEntity entity, NumericStat stat) {
+        requireServer(entity);
+        requireRegistered(stat);
+        EntityState state = state(entity);
+        calculate(entity, state);
+        return state.values.get(stat.id());
+    }
+
+    @Override
+    public OptionalDouble getClient(LivingEntity entity, NumericStat stat) {
+        Optional<StatValue> state = getClientState(entity, stat);
+        return state.isPresent() ? OptionalDouble.of(state.get().value()) : OptionalDouble.empty();
+    }
+
+    @Override
+    public Optional<StatValue> getClientState(LivingEntity entity, NumericStat stat) {
+        if (!entity.level().isClientSide()) throw new IllegalArgumentException("getClient requires a client entity");
+        requireRegistered(stat);
+        if (stat.visibility() == NumericStat.Visibility.SERVER_ONLY) return Optional.empty();
+        StatSnapshot snapshot = entity.getExistingData(StatAttachments.SNAPSHOT).orElse(null);
+        if (snapshot == null) return Optional.empty();
+        return Optional.ofNullable(snapshot.values().get(stat.id()));
+    }
+
+    @Override
+    public void invalidateProvider(LivingEntity entity, Identifier provider) {
+        requireServer(entity);
+        if (providers.stream().noneMatch(entry -> entry.id().equals(provider))) {
+            throw new IllegalArgumentException("Unknown stat provider " + provider);
+        }
+        EntityState state = state(entity);
+        if (state.calculating) throw new IllegalStateException("Cannot invalidate during stat calculation");
+        state.dirty.add(provider);
+    }
+
+    @Override
+    public void invalidate(LivingEntity entity) {
+        requireServer(entity);
+        EntityState state = state(entity);
+        if (state.calculating) throw new IllegalStateException("Cannot invalidate during stat calculation");
+        providers.forEach(entry -> state.dirty.add(entry.id()));
+    }
+
+    public void attach(LivingEntity entity) {
+        if (!entity.level().isClientSide()) state(entity);
+    }
+
+    public void detach(LivingEntity entity) {
+        states.remove(entity);
+    }
+
+    public void stop() {
+        states.clear();
+    }
+
+    public void flush(MinecraftServer server) {
+        for (var entry : new ArrayList<>(states.entrySet())) {
+            LivingEntity entity = entry.getKey();
+            EntityState state = entry.getValue();
+            if (entity.level().getServer() != server) continue;
+            if (entity.isRemoved() || !entity.isAddedToLevel()) {
+                states.remove(entity);
+                continue;
             }
-        }
-        return out;
-    }
-
-    @Override
-    public List<StatMod> collectMods(LivingEntity entity, Identifier stat) {
-        return collectMods(entity).stream().filter(mod -> mod.stat().equals(stat)).toList();
-    }
-
-    @Override
-    public <T> void bindStat(StatType<T> container, Identifier stat, StatSetter<T> setter) {
-        Identifier id = container.attachment().getId();
-        boundContainers.put(id, container);
-        bindings.computeIfAbsent(id, k -> new CopyOnWriteArrayList<>()).add(new Binding<>(stat, setter));
-    }
-
-
-    // ------------------------------------------------------------------
-    // Internal
-    // ------------------------------------------------------------------
-
-    public void tick(MinecraftServer server) {
-        if (tickCounter < tickInterval) {
-            tickCounter++;
-            return;
-        }
-        for (UUID playerUUID : this.trackedPlayers) {
-            Player player = server.getPlayerList().getPlayer(playerUUID);
-            if (player != null) {
-                for (Function<StatTickContext, Boolean> tickFunction : this.statTickFunctions) {
-                    tickFunction.apply(new StatTickContext(player, tickCounter));
-                }
-            } else {
-                RPGEngine.LOGGER.warn("Player with UUID {} is tracked by the StatEngine but is not currently online.", playerUUID);
-            }
-        }
-        tickCounter = 0;
-    }
-
-    public void loadAfterStart() {
-        this.tickInterval = Config.STAT_ENGINE_TICK_INTERVAL.get();
-        RPGEngine.LOGGER.info("StatEngine completed load");
-    }
-
-    public void attach(Player player) {
-        if (this.trackedPlayers.contains(player.getUUID())) {
-            RPGEngine.LOGGER.warn("Player {} is already tracked by the StatEngine, yet attach() fired!", player.getName().getString());
-        }
-        if (initializePlayer(player)) {
-            this.trackedPlayers.add(player.getUUID());
-            RPGEngine.LOGGER.info("StatEngine is tracking {}", player.getName().getString());
-        } else {
-            RPGEngine.LOGGER.warn("Failed to initialize player {} for StatEngine, not tracking", player.getName().getString());
-        }
-    }
-
-    public void detach(Player player) {
-        if (!this.trackedPlayers.contains(player.getUUID())) {
-            RPGEngine.LOGGER.warn("Player {} is not tracked by the StatEngine, yet detach() fired!", player.getName().getString());
-        }
-        this.trackedPlayers.remove(player.getUUID());
-        RPGEngine.LOGGER.info("StatEngine is no longer tracking {}", player.getName().getString());
-    }
-
-    public boolean initializePlayer(Player player) {
-        for (StatType<?> statType : StatRegistry.allStatTypes()) {
-            statType.get(player); // forces the attachment to be applied if not already present
-        }
-        return true;
-    }
-
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public <T> T apply(LivingEntity entity, StatType<T> container) {
-        T base = container.get(entity);
-        List<Binding<?>> list = bindings.get(container.attachment().getId());
-        if (list == null || list.isEmpty()) return base;
-
-        List<StatMod> mods = collectMods(entity);
-        RPGEngine.LOGGER.info("Applying {} mods to stat {} for entity {}", mods.size(), container.fullId(), entity.getName().getString());
-        T result = base;
-        for (Binding<?> raw : list) {
-            Binding<T> binding = (Binding<T>) raw;
-            double add = 0, multiply = 1, divide = 1;
-            double additiveMultiply = 1, additiveDivide = 1;
-            for (StatMod mod : mods) {
-                if (!mod.stat().equals(binding.stat())) continue;
-                switch (mod.operation()) {
-                    case ADD -> add += mod.amount();
-                    case MULTIPLY -> multiply *= mod.amount();
-                    case ADDITIVE_MULTIPLY -> additiveMultiply += mod.amount() - 1;
-                    case DIVIDE -> { if (mod.amount() != 0) divide *= mod.amount(); }
-                    case ADDITIVE_DIVIDE -> additiveDivide += mod.amount() - 1;
+            if (!state.initialized || !state.dirty.isEmpty() || state.values.size() != StatRegistry.all().size()) {
+                try {
+                    calculate(entity, state);
+                } catch (RuntimeException e) {
+                    RPGEngine.LOGGER.error("Failed to refresh stats for entity {}", entity.getUUID(), e);
                 }
             }
-            if (additiveDivide == 0) additiveDivide = 1;      // a pool of 0 would divide by zero, so ignore it
-            double value = add * multiply * additiveMultiply / divide / additiveDivide;
-            result = binding.setter().set(result, value);
-            RPGEngine.LOGGER.info("Final value for stat {} is {}", container.fullId(), value);
         }
-        return result;
     }
 
-    @Override
-    public void refresh(LivingEntity entity) {
-        for (StatType<?> container : boundContainers.values()) apply(entity, container);
+    private EntityState state(LivingEntity entity) {
+        return states.computeIfAbsent(entity, ignored -> {
+            EntityState created = new EntityState();
+            providers.forEach(entry -> created.dirty.add(entry.id()));
+            return created;
+        });
+    }
+
+    private void calculate(LivingEntity entity, EntityState state) {
+        if (state.calculating) throw new IllegalStateException("Recursive stat calculation for " + entity.getUUID());
+        if (state.initialized && state.dirty.isEmpty() && state.values.size() == StatRegistry.all().size()) return;
+        state.calculating = true;
+        Map<Identifier, StatValue> old = state.values;
+        boolean wasInitialized = state.initialized;
+        try {
+            List<NumericStat> definitions = StatRegistry.all();
+            Map<Identifier, List<StatChange>> next = new HashMap<>(state.contributions);
+            Set<Identifier> affected = new HashSet<>();
+            if (!state.initialized || state.values.size() != definitions.size()) {
+                definitions.forEach(stat -> affected.add(stat.id()));
+            }
+            for (ProviderEntry entry : providers) {
+                if (!state.dirty.contains(entry.id())) continue;
+                next.getOrDefault(entry.id(), List.of()).forEach(change -> affected.add(change.stat()));
+                List<StatChange> changes = new ArrayList<>();
+                try {
+                    entry.provider().provide(entity, change -> {
+                        Objects.requireNonNull(change, "provider change");
+                        if (StatRegistry.find(change.stat()).isEmpty()) {
+                            throw new IllegalArgumentException("Unknown stat " + change.stat());
+                        }
+                        changes.add(change);
+                        affected.add(change.stat());
+                    });
+                } catch (RuntimeException e) {
+                    throw new IllegalStateException("Stat provider " + entry.id() + " failed for " + entity.getUUID(), e);
+                }
+                next.put(entry.id(), List.copyOf(changes));
+            }
+            Map<Identifier, List<StatChange>> byStat = new HashMap<>();
+            for (ProviderEntry provider : providers) {
+                for (StatChange change : next.getOrDefault(provider.id(), List.of())) {
+                    if (affected.contains(change.stat())) {
+                        byStat.computeIfAbsent(change.stat(), ignored -> new ArrayList<>()).add(change);
+                    }
+                }
+            }
+            Map<Identifier, StatValue> values = new HashMap<>(old);
+            for (NumericStat stat : definitions) {
+                if (affected.contains(stat.id())) {
+                    values.put(stat.id(), StatCalculation.calculate(stat, byStat.getOrDefault(stat.id(), List.of())));
+                }
+            }
+            state.contributions.clear();
+            state.contributions.putAll(next);
+            state.values = Map.copyOf(values);
+            state.initialized = true;
+            state.dirty.clear();
+            Map<Identifier, StatValue> synced = new HashMap<>();
+            for (NumericStat stat : definitions) {
+                if (stat.visibility() == NumericStat.Visibility.BOTH) synced.put(stat.id(), values.get(stat.id()));
+            }
+            StatSnapshot snapshot = new StatSnapshot(synced);
+            if (!entity.getExistingData(StatAttachments.SNAPSHOT).map(snapshot::equals).orElse(false)) {
+                entity.setData(StatAttachments.SNAPSHOT, snapshot);
+            }
+        } finally {
+            state.calculating = false;
+        }
+        if (wasInitialized) {
+            for (NumericStat stat : StatRegistry.all()) {
+                StatValue previous = old.get(stat.id());
+                StatValue current = state.values.get(stat.id());
+                if (previous != null && !previous.equals(current)) {
+                    NeoForge.EVENT_BUS.post(new StatChangeEvent(entity, stat, previous, current));
+                }
+            }
+        }
+    }
+
+    private static void requireServer(LivingEntity entity) {
+        if (entity.level().isClientSide()) throw new IllegalArgumentException("Stat operation requires a server entity");
+    }
+
+    private static void requireRegistered(NumericStat stat) {
+        if (!StatRegistry.find(stat.id()).filter(stat::equals).isPresent()) {
+            throw new IllegalArgumentException("Unregistered stat " + stat.id());
+        }
     }
 }
