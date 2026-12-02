@@ -1,4 +1,71 @@
 
+# RPGEngine chest GUIs
+
+Chest GUIs provide server-authoritative, vanilla chest-style menus. No menu
+type, screen, packet, or client registration is needed. A definition can be
+reused for multiple players; each opening has independent display items and
+actions.
+
+```java
+import net.lunewatch.rpg.api.gui.ChestGui;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+ChestGui menu = ChestGui.builder(Component.literal("Travel"), 3)
+        .fill(new ItemStack(Items.GRAY_STAINED_GLASS_PANE))
+        .slot(13, new ItemStack(Items.COMPASS), click -> {
+            if (click.input() == ContainerInput.PICKUP && click.button() == 0) {
+                click.gui().close();
+                // Invoke your mod's travel function with click.player().
+            }
+        })
+        .slot(22, new ItemStack(Items.BARRIER), click -> click.gui().close())
+        .onClose(gui -> {
+            // Release any state your mod associated with this session.
+        })
+        .build();
+
+// From the server thread, for a ServerPlayer:
+menu.open(player).ifPresent(gui -> {
+    // Customize this viewer's session without changing the definition.
+    gui.set(11, new ItemStack(Items.EMERALD), click -> {
+        // Call your mod's functions, update slots, or open another ChestGui.
+        click.gui().set(11, new ItemStack(Items.DIAMOND));
+        click.gui().refresh();
+    });
+    gui.refresh();
+});
+```
+
+Rows range from 1 to 6, with nine zero-based slots per row. Items are copied
+when configured and when read from a session; set a new item to change a slot.
+Use normal item components for names, lore, models, and other visual details.
+`fill` creates decorations, and later `slot` calls replace them. The
+`ChestGuiSession` supports setting, clearing, reading and refreshing slots,
+checking whether it is open, and closing it. Opening returns an empty
+`Optional` if Minecraft refuses the menu.
+
+All API calls and callbacks run on the server thread. Click callbacks receive
+the player, slot, Minecraft `ContainerInput`, and raw button number; filter
+these if an action should only respond to specific clicks. Drag/quick-craft
+does not invoke actions. Spectators cannot invoke actions. Clicks and close
+callbacks are queued until after Minecraft finishes processing the current
+packet; a queued click is discarded if its menu closes, its slot is replaced,
+or its viewer disconnects or becomes a spectator. A close callback runs once
+when another menu replaces this one, or on logout or player cloning. It
+receives a closed session and should not assume it is still the player's
+current menu. To prevent unwanted menu replacement, check the player's current
+menu before opening another menu from a close callback. Callbacks queued as the
+server stops may not run.
+
+GUI items are display-only and are never given to the player. The player
+inventory and cursor are also read-only while the GUI is open; this is a menu
+API, not an item storage or trading inventory. Client-side click prediction
+is corrected by vanilla container synchronization. Use separate menus and
+callbacks to implement navigation, pagination, confirmation, and other actions.
+
 # RPGEngine numeric stats
 
 The stat system derives numeric values from registered providers. Definitions
@@ -125,14 +192,6 @@ Providers own their inputs. Mods must persist and synchronize their own
 progression or structured state as appropriate, and invalidate their provider
 when it changes. Numeric definitions require no codec; custom non-numeric data
 may still need one for the consumer's own persistence or networking.
-
-**Breaking change:** the former attachment-based stat API, bindings,
-tick/reset handlers, and reset command are removed. Existing consumer mods
-must migrate their code and explicitly migrate any attachment data they wish to
-keep. The item modifier `divide` and `additive_divide` operations are no longer
-supported; saved item components using those operations need migration by the
-owning mod. Health override remains separate and requires a consumer to handle
-damage; enabling it without a handler makes players invulnerable.
 
 Installation information
 =======

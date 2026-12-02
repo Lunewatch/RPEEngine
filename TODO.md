@@ -5,7 +5,7 @@ x - done
 
 [x] StatEngine
     [x] Player health override system, needs to only activate when given a consumer made attachment for health
-[ ] Chest Menu system
+[x] Chest Menu system
 [ ] Combat system
   [ ] Damage calc
   [ ] Mob wrapper
