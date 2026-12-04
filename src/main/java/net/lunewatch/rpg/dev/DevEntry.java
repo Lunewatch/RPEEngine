@@ -21,6 +21,7 @@ public class DevEntry {
         ModBlocks.BLOCKS.register(modBus);
         ModItems.ITEMS.register(modBus);
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modBus);
+        DevMobExample.initialize();
 
         Stats.engine().registerProvider(Identifier.fromNamespaceAndPath(RPGEngine.MODID, "player_bonus"),
                 (entity, changes) -> {

@@ -27,11 +27,12 @@ public abstract class StatDamageEvent extends Event {
 
     /**
      * Fired on the server when player damage is intercepted by the health
-     * override. No damage is applied by the engine; canceling suppresses the
-     * damage broadcast, but vanilla damage is canceled regardless.
+     * override and no player damage handler is registered. No damage is applied
+     * by the engine; canceling suppresses the damage broadcast, but vanilla
+     * damage is canceled regardless.
      */
     public static class onDamage extends StatDamageEvent implements ICancellableEvent {
-        private final float damage;
+        private final double damage;
         private final DamageSource source;
 
         /**
@@ -40,17 +41,27 @@ public abstract class StatDamageEvent extends Event {
          * @param source the source of the damage
          * @param player the player taking the damage
          */
-        public onDamage(float damage, DamageSource source, Player player) {
+        public onDamage(double damage, DamageSource source, Player player) {
             super(player);
             this.damage = damage;
             this.source = source;
         }
 
+        /** Creates an event with a vanilla float damage value. */
+        public onDamage(float damage, DamageSource source, Player player) {
+            this((double) damage, source, player);
+        }
+
         /**
-         * Gets the amount of damage the player is taking.
-         * @return the amount of damage
+         * Gets the amount of damage as a float, for compatibility.
+         * @return the amount of damage, possibly infinite if it exceeds the float range
          */
         public float getDamage() {
+            return (float) damage;
+        }
+
+        /** Returns the full-precision damage, including values larger than a float. */
+        public double getExactDamage() {
             return damage;
         }
 

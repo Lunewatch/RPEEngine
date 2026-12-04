@@ -4,6 +4,7 @@ import net.lunewatch.rpg.registry.ModDataComponents;
 import net.lunewatch.rpg.api.item.ItemStatProvider;
 import net.lunewatch.rpg.api.stat.Stats;
 import net.lunewatch.rpg.statengine.StatAttachments;
+import net.lunewatch.rpg.mob.MobAttachments;
 import org.slf4j.Logger;
 
 import com.mojang.logging.LogUtils;
@@ -26,6 +27,7 @@ public class RPGEngine {
         modEventBus.addListener(this::commonSetup);
         ModDataComponents.COMPONENTS.register(modEventBus);
         StatAttachments.TYPES.register(modEventBus);
+        MobAttachments.TYPES.register(modEventBus);
         Stats.engine().registerProvider(ItemStatProvider.ID, new ItemStatProvider());
 
         NeoForge.EVENT_BUS.register(this);

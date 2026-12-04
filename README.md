@@ -193,6 +193,275 @@ progression or structured state as appropriate, and invalidate their provider
 when it changes. Numeric definitions require no codec; custom non-numeric data
 may still need one for the consumer's own persistence or networking.
 
+# RPG mobs
+
+RPG mobs wrap existing vanilla or modded living entities, including your own
+entity types. Register each definition on both physical sides during mod
+initialization, using stable, unique IDs. Define the health and attack stats
+with ranges large enough for your game; vanilla health and attack attributes
+are not the RPG values.
+
+```java
+import net.lunewatch.rpg.api.mob.MobNameTag;
+import net.lunewatch.rpg.api.mob.RpgMobType;
+import net.lunewatch.rpg.api.mob.RpgMobs;
+import net.lunewatch.rpg.api.mob.MobStat;
+import net.lunewatch.rpg.api.mob.MobStatChange;
+import net.lunewatch.rpg.api.mob.MobStatOperation;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
+
+MobStat maxHealth = new MobStat(Identifier.fromNamespaceAndPath("mymod", "mob_health"), 20, 0, 1.0e100);
+MobStat attack = new MobStat(Identifier.fromNamespaceAndPath("mymod", "mob_attack"), 1, 0, 1.0e100);
+MobStat armor = new MobStat(Identifier.fromNamespaceAndPath("mymod", "mob_armor"), 0, 0, 1.0e100);
+
+RpgMobType guardian = RpgMobType.builder(
+        Identifier.fromNamespaceAndPath("mymod", "guardian"),
+        EntityType.ZOMBIE, maxHealth, attack)
+    .baseStat(maxHealth, 1000)
+    .baseStat(attack, 25)
+    .baseStat(armor, 10)
+    .stats((entity, changes) -> {
+        if (entity.isOnFire()) {
+            changes.accept(new MobStatChange(attack, MobStatOperation.MULTIPLY, 1.5));
+        }
+    })
+    .nameTag(MobNameTag.healthBar(Component.literal("Guardian"), 10)) // always visible, refreshes with health
+    .goals(true, mob -> {
+        mob.goalSelector.addGoal(2, new RandomStrollGoal(mob, 1.0));
+        // Add your attack and target goals here.
+    })
+    .build();
+RpgMobs.register(guardian);
+
+// On the server thread:
+// Per-entity stats live in the mob attachment: override template bases at spawn or later.
+// RpgMobs.spawn(level, pos, guardian, Map.of(HEALTH, 80.0));  RpgMobs.setBaseStat(mob, HEALTH, 80);
+RpgMobs.spawn(level, pos, guardian).ifPresent(mob -> {
+    double current = RpgMobs.health(mob);
+    double mobArmor = RpgMobs.stat(mob, armor);
+    RpgMobs.heal(mob, 50);
+});
+// Or attach a registered type to an existing matching living entity:
+RpgMobs.wrap(existingZombie, guardian);
+```
+
+`MobStat` definitions and `baseStat` values belong to the separate mob stat
+handler; they do not register with or use the player stat engine. `baseStat`
+also declares any extra stat on that mob type. `stats(...)` supplies per-entity
+modifiers; persist its inputs in your own attachment if needed. The provider
+runs on every mob stat read, so no invalidation is required. Its callback must
+be side-effect-free, cannot retain the collector, and cannot recursively query
+the same mob's stats. Player stat providers and item modifiers do not affect
+mob stats. The formula is `(base + sum(ADD)) * product(MULTIPLY) *
+(1 + sum(ADDITIVE_MULTIPLY - 1))`, clamped to the stat's fixed bounds.
+The effective health stat must remain positive.
+Current health and the type ID are persisted independently as doubles. A
+reduced maximum clamps current health on the next health read, damage, or heal;
+an increased maximum does not automatically heal. Definitions must remain
+registered across reloads, or loading the affected mobs fails explicitly.
+
+The pool is used regardless of the player `HealthOverride` setting. Vanilla
+health is only used as a lifecycle marker, set to zero on a lethal hit so
+Minecraft handles death, loot, and death protection. Direct calls to
+`setHealth`, entity-specific damage overrides that bypass NeoForge's incoming
+damage event, and other mods that replace the damage/death pipeline can bypass
+this integration. The pool is server-only; synchronize a separate display if
+clients need the numeric value. Vanilla healing is redirected to the pool;
+use `RpgMobs.heal` for double precision.
+
+`goals(true, ...)` clears both vanilla goal selectors and installs your goals;
+`false` adds to them. The callback runs when the entity is wrapped or loaded,
+so keep it repeatable. Some mobs use brain behaviors or hard-coded AI instead of
+goal selectors: use `setup(entity -> ...)` to configure their brain or custom
+AI explicitly. A custom name is optional, accepts a full Minecraft `Component`,
+and its visibility is configurable.
+
+Register a global `DamageCalculator` provider during initialization. Its
+current default multiplies the base damage by four. For damage attributed to an RPG
+mob, the provider receives its effective attack stat, the attacker, and the
+target; the returned finite, nonnegative double is applied to an RPG mob pool
+or delivered to the player health override. The provider also applies to
+projectiles and other damage whose causing entity is the RPG mob, not just
+melee. Use `RpgMobs.attack(attacker, target)` in custom goals, or pass a
+`DamageSource` attributed to the attacker for special attacks. For players,
+`RpgMobs.attackPlayer(attacker, player)` returns whether damage was delivered
+and calls the provider once. With the player health override enabled it
+delivers damage directly, bypassing vanilla's incoming-damage event and
+cooldown; it checks player invulnerability but consumers must implement any
+additional attack validation or cooldowns. Vanilla mob
+attacks that reach the incoming-damage event are routed through the same
+provider. Vanilla damage invulnerability frames do not limit hits to RPG mob
+pools. Minecraft's invulnerability checks, source immunities, and mod event
+cancellation still apply to attacks through the incoming-damage event.
+
+By default, both RPG mob pools and overridden player health ignore incoming
+damage unless its causing entity is an RPG mob. This includes vanilla player
+attacks, falls, fire, and environmental damage. Consumers can explicitly allow
+additional incoming sources with
+`HealthOverride.registerAdditionalDamageSources((target, source) -> ...)`;
+such sources use the incoming vanilla damage amount rather than the mob damage
+provider. This filter applies to both pools, even if the player override is off.
+
+When `HealthOverride.enable()` is active, register a
+`HealthOverride.registerDamageHandler((player, source, damage) -> ...)` callback
+to apply the calculated double to your player pool. If no handler is registered,
+the legacy `StatDamageEvent.onDamage` is posted instead; use `getExactDamage()`
+for double precision. The older `getDamage()` returns a float and can overflow.
+Without that override,
+player and other non-RPG targets use vanilla damage handling and its float
+range; values above that range are rejected. This API does not create a player
+health pool. `HealthOverride.syncHealthBar(player, current, maximum)` maps a
+consumer-owned pool to the vanilla health bar; the consumer remains responsible
+for handling death and damage cooldowns.
+
+## Complete mob and player health example
+
+The following consumer-side example defines a husk that finds and attacks
+survival players. Call `ExampleRpgMobs.register()` once from your mod's common
+constructor on both physical sides. Call `spawn(level, pos)` on the server
+thread, for example from your command or ability. Supply your own registered
+`EntityType` in place of `EntityType.HUSK` to wrap a modded mob. The damage
+provider and player health handler are process-wide; registering either replaces
+the previous one, so coordinate registration with other mods. RPGEngine's own
+development entry point also registers these; use the production library build
+when trying this example in a consuming mod.
+
+```java
+import java.util.Map;
+import java.util.WeakHashMap;
+import net.lunewatch.rpg.api.damage.DamageCalculator;
+import net.lunewatch.rpg.api.health.HealthOverride;
+import net.lunewatch.rpg.api.mob.MobNameTag;
+import net.lunewatch.rpg.api.mob.RpgMobType;
+import net.lunewatch.rpg.api.mob.RpgMobs;
+import net.lunewatch.rpg.api.mob.MobStat;
+import net.lunewatch.rpg.api.stat.NumericStat;
+import net.lunewatch.rpg.api.stat.StatRegistry;
+import net.lunewatch.rpg.api.stat.Stats;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.player.Player;
+
+public final class ExampleRpgMobs {
+    private static final StatRegistry STATS = new StatRegistry("mymod");
+    private static final NumericStat PLAYER_MAX =
+            STATS.register("player_max_health", 200, 1, 1.0e9);
+    private static final MobStat MOB_MAX = new MobStat(
+            Identifier.fromNamespaceAndPath("mymod", "mob_max_health"), 100, 1, 1.0e9);
+    private static final MobStat ATTACK = new MobStat(
+            Identifier.fromNamespaceAndPath("mymod", "mob_attack"), 10, 0, 1.0e9);
+
+    // Illustrative only: replace with your persisted player data in production.
+    private static final Map<ServerPlayer, Double> HEALTH = new WeakHashMap<>();
+
+    public static final RpgMobType HUNTER = RpgMobType.builder(
+            Identifier.fromNamespaceAndPath("mymod", "hunter"),
+            EntityType.HUSK, MOB_MAX, ATTACK)
+        .baseStat(MOB_MAX, 300)
+        .baseStat(ATTACK, 25)
+        .nameTag(MobNameTag.healthBar(Component.literal("Hunter"), 10))
+        .goals(true, mob -> {
+            PathfinderMob hunter = (PathfinderMob) mob; // HUSK is a PathfinderMob.
+            hunter.targetSelector.addGoal(1,
+                    new NearestAttackableTargetGoal<>(hunter, Player.class, true));
+            hunter.goalSelector.addGoal(1, new MeleeAttackGoal(hunter, 1.2, true) {
+                @Override
+                protected void checkAndPerformAttack(LivingEntity target) {
+                    if (target instanceof ServerPlayer player && canPerformAttack(target)) {
+                        resetAttackCooldown();
+                        mob.swing(InteractionHand.MAIN_HAND);
+                        RpgMobs.attackPlayer(mob, player);
+                    }
+                }
+            });
+        })
+        .build();
+
+    private ExampleRpgMobs() {}
+
+    public static void register() {
+        RpgMobs.register(HUNTER);
+        // Explicitly select a formula; this replaces the global provider.
+        DamageCalculator.registerProvider((attacker, target, base) -> base);
+        HealthOverride.registerDamageHandler(ExampleRpgMobs::damagePlayer);
+        HealthOverride.enable();
+    }
+
+    public static void spawn(ServerLevel level, BlockPos pos) {
+        RpgMobs.spawn(level, pos, HUNTER).ifPresent(mob -> {
+            double current = RpgMobs.health(mob);
+            double maximum = RpgMobs.maxHealth(mob);
+            // Store or display current / maximum if desired.
+        });
+    }
+
+    private static double maxHealth(ServerPlayer player) {
+        return Stats.engine().get(player, PLAYER_MAX);
+    }
+
+    private static double health(ServerPlayer player, double maximum) {
+        return Math.min(maximum, HEALTH.computeIfAbsent(player,
+                p -> maximum * (p.getHealth() / p.getMaxHealth())));
+    }
+
+    private static void damagePlayer(ServerPlayer player, DamageSource source, double damage) {
+        double maximum = maxHealth(player);
+        double remaining = Math.max(0, health(player, maximum) - damage);
+        HEALTH.put(player, remaining);
+        player.getCombatTracker().recordDamage(source, (float) Math.min(damage, Float.MAX_VALUE));
+        if (source.getEntity() instanceof LivingEntity attacker) {
+            player.setLastHurtByMob(attacker);
+        }
+        HealthOverride.syncHealthBar(player, remaining, maximum);
+        if (remaining == 0) player.die(source);
+    }
+
+    public static void healPlayer(ServerPlayer player, double amount) {
+        if (!Double.isFinite(amount) || amount < 0) throw new IllegalArgumentException("Invalid healing");
+        double maximum = maxHealth(player);
+        double current = health(player, maximum);
+        if (current <= 0 || !player.isAlive()) return;
+        double healed = current + Math.min(amount, maximum - current);
+        HEALTH.put(player, healed);
+        HealthOverride.syncHealthBar(player, healed, maximum);
+    }
+}
+```
+
+The example's pool is not persisted; reconnecting or respawning creates a new
+entry. A real consumer should persist player health, handle respawn and
+maximum-stat changes, and decide whether to redirect vanilla healing via
+`LivingHealEvent`. It should also implement its own damage cooldowns, death
+protection, and any source-specific policy it needs. `syncHealthBar` only
+updates vanilla health; it does not apply damage or manage death.
+
+To let player attacks damage RPG mobs while still ignoring environmental
+damage, add this during initialization:
+
+```java
+HealthOverride.registerAdditionalDamageSources((target, source) ->
+        RpgMobs.type(target).isPresent() && source.getEntity() instanceof Player);
+```
+
+This filter affects both custom pool types. It uses incoming vanilla damage,
+not the RPG mob damage provider. For per-mob dynamic stats, add a `.stats(...)`
+provider to the definition and store its inputs in your own attachment. The repository's
+`dev/DevMobExample.java` provides another working example and `/rpgdev hunter`
+spawns it in a development environment.
+
 Installation information
 =======
 
