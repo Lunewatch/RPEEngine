@@ -13,6 +13,14 @@ empty bank slots with individually named stones without replacing existing
 contents. `/rpgdev inventory entity <entity>` opens a nearby living entity's
 separate bank; move away or kill the owner to check that the menu closes.
 
+Use `/rpgdev inventory unlocked <count>` to change the number of usable bank
+slots (0 through 120). Fill the bank, lock some occupied slots, and confirm
+they display blank-named gray panes and cannot be clicked, dragged into, or
+filled by shift-clicking. Unlock them again to confirm their contents remain.
+The iron-bars button toggles between 10 and 120 unlocked slots while the menu
+is open. The limit is saved per owner and survives reconnects.
+The last page also shows panes in grid positions beyond the 120-slot capacity.
+
 The default death policy is KEEP. Use `/rpgdev inventory policy drop`,
 `keep`, or `destroy` to override it for your player, and
 `/rpgdev inventory policy default` to remove the override. The example

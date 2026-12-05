@@ -24,8 +24,10 @@ import net.minecraft.world.item.Items;
  * <p>Page numbers are zero-based. The first {@code rows * 9} menu slots form
  * the chest grid; the following 36 slots are the viewer's inventory. Slot
  * coordinates are available through the inherited {@link #slots} list.
- * The server owns storage and button actions; page and page count are
- * synchronized to the client.
+ * The server owns storage and button actions; page, page count, and unlocked
+ * slot count are synchronized to the client. Locked storage and grid slots
+ * beyond the inventory capacity are displayed as gray stained glass panes and
+ * cannot be interacted with through the menu.
  *
  * @see RPGInventoryDef
  */
@@ -45,6 +47,8 @@ public final class RPGInventoryMenu extends ChestMenu {
     private final PageView view;
     private final DataSlot page = DataSlot.standalone();
     private final DataSlot pages = DataSlot.standalone();
+    private final DataSlot unlockedLow;
+    private final DataSlot unlockedHigh;
 
     /**
      * Creates a server-side menu. Normally callers use
@@ -77,9 +81,14 @@ public final class RPGInventoryMenu extends ChestMenu {
         this.screen = screen;
         this.view = view;
         view.menu = this;
+        boolean client = playerInventory.player.level().isClientSide();
+        unlockedLow = unlockedPart(client, inventory, definition.slots(), 0);
+        unlockedHigh = unlockedPart(client, inventory, definition.slots(), 16);
         pages.set(definition.pageCount());
         addDataSlot(page);
         addDataSlot(pages);
+        addDataSlot(unlockedLow);
+        addDataSlot(unlockedHigh);
         for (int i = 0; i < slots.size(); i++) {
             Slot old = slots.get(i);
             SlotPosition position = definition.positions().getOrDefault(i, new SlotPosition(old.x, old.y));
@@ -130,6 +139,20 @@ public final class RPGInventoryMenu extends ChestMenu {
     public int page() { return page.get(); }
     /** @return the synchronized number of pages */
     public int pageCount() { return pages.get(); }
+    /** @return the synchronized number of unlocked storage slots */
+    public int unlockedSlots() {
+        return (unlockedHigh.get() & 0xffff) << 16 | (unlockedLow.get() & 0xffff);
+    }
+
+    private static DataSlot unlockedPart(boolean client, RPGInventory inventory, int initial, int shift) {
+        return new DataSlot() {
+            private int value = (short) (initial >>> shift);
+            @Override public int get() {
+                return client ? value : (short) (inventory.unlockedSlots() >>> shift);
+            }
+            @Override public void set(int value) { this.value = value; }
+        };
+    }
 
     @Override
     public boolean stillValid(Player player) {
@@ -152,6 +175,7 @@ public final class RPGInventoryMenu extends ChestMenu {
             activateButton(player, slot % 9, input);
             return;
         }
+        if (slot >= 0 && slot < definition.rows() * 9 && view.isLocked(slot)) return;
         super.clicked(slot, button, input, player);
     }
 
@@ -214,7 +238,7 @@ public final class RPGInventoryMenu extends ChestMenu {
 
     @Override
     public boolean canDragTo(Slot slot) {
-        return !(slot instanceof ViewSlot && view.isButtonRow(slot.getContainerSlot())) && super.canDragTo(slot);
+        return !(slot instanceof ViewSlot && !view.isContent(slot.getContainerSlot())) && super.canDragTo(slot);
     }
 
     private static final class ViewSlot extends Slot {
@@ -245,11 +269,19 @@ public final class RPGInventoryMenu extends ChestMenu {
             int index = slot - (def.buttonRow() == Row.TOP ? 9 : 0);
             return menu.page() * def.pageSize() + index;
         }
-        boolean isContent(int slot) { return mapped(slot) >= 0 && mapped(slot) < def.slots(); }
+        boolean isLocked(int slot) {
+            int index = mapped(slot);
+            return index >= 0 && index >= menu.unlockedSlots();
+        }
+        boolean isContent(int slot) {
+            int index = mapped(slot);
+            return index >= 0 && index < def.slots() && index < menu.unlockedSlots();
+        }
 
         @Override public ItemStack getItem(int slot) {
             if (isButtonRow(slot)) return buttonIcon(slot % 9);
             if (clientSlots != null) return clientSlots.getItem(slot);
+            if (isLocked(slot)) return named(new ItemStack(Items.GRAY_STAINED_GLASS_PANE), "");
             return isContent(slot) ? inventory.getItem(mapped(slot)) : ItemStack.EMPTY;
         }
         @Override public ItemStack removeItem(int slot, int count) {
@@ -266,7 +298,7 @@ public final class RPGInventoryMenu extends ChestMenu {
             else if (isContent(slot)) inventory.setItem(mapped(slot), stack);
         }
         @Override public boolean canPlaceItem(int slot, ItemStack stack) {
-            return isContent(slot) && inventory.canPlaceItem(mapped(slot), stack);
+            return isContent(slot) && (clientSlots != null || inventory.canPlaceItem(mapped(slot), stack));
         }
         @Override public void setChanged() { if (inventory != null) inventory.setChanged(); }
 

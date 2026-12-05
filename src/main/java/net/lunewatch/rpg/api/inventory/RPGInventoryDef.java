@@ -36,7 +36,7 @@ import net.neoforged.neoforge.registries.DeferredRegister;
  *
  * <p>Menus require RPGEngine on the client. A button row is optional and
  * reduces the number of visible storage slots per page. Shift-clicking from
- * the player inventory inserts into the entire storage, including other pages.
+ * the player inventory inserts into unlocked storage slots across all pages.
  * Menu operations and attachment mutations belong on the server thread.
  *
  * <pre>{@code

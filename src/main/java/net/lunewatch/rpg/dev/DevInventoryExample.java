@@ -6,6 +6,7 @@ import net.lunewatch.rpg.api.inventory.DeathPolicy;
 import net.lunewatch.rpg.api.inventory.MenuButton;
 import net.lunewatch.rpg.api.inventory.RPGInventory;
 import net.lunewatch.rpg.api.inventory.RPGInventoryDef;
+import net.lunewatch.rpg.api.inventory.RPGInventoryMenu;
 import net.lunewatch.rpg.api.inventory.Row;
 import net.lunewatch.rpg.api.inventory.ScreenKind;
 import net.minecraft.core.component.DataComponents;
@@ -29,6 +30,19 @@ public final class DevInventoryExample {
             .buttonRow(Row.BOTTOM)
             .pageButtons()
             .closeButton()
+            .button(3, MenuButton.of(() -> {
+                ItemStack icon = new ItemStack(Items.IRON_BARS);
+                icon.set(DataComponents.CUSTOM_NAME, Component.literal("Toggle 10 / all unlocked slots"));
+                return icon;
+            }, (player, click) -> {
+                if (player.containerMenu instanceof RPGInventoryMenu menu) {
+                    RPGInventory inventory = menu.definition().get(menu.owner());
+                    int count = inventory.unlockedSlots() == inventory.getContainerSize()
+                            ? 10 : inventory.getContainerSize();
+                    inventory.setUnlockedSlots(count);
+                    player.sendSystemMessage(Component.literal("Bank unlocked slots: " + count));
+                }
+            }))
             .button(4, MenuButton.of(() -> new ItemStack(Items.COMPASS),
                     (player, click) -> player.sendSystemMessage(Component.literal("Bank button: " + click))))
             .onDeath(DeathPolicy.KEEP)

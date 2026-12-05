@@ -94,6 +94,7 @@ BANK.open(player);              // Or BANK.open(viewer, livingEntity).
 ItemStack remaining = BANK.get(player).insert(stack);
 BANK.setDeathPolicy(player, DeathPolicy.DROP);
 BANK.setDeathPolicy(player, null); // Remove the override.
+BANK.get(player).setUnlockedSlots(30);
 ```
 
 `.slots` sets the storage capacity independently of the visible chest rows;
@@ -104,6 +105,15 @@ Use an icon supplier when building definitions during mod construction, before
 item components are bound.
 Page buttons disappear for a single page and are disabled at the boundaries.
 Shift-click inserts into the entire inventory, including hidden pages.
+
+Each owner's inventory persists its unlocked-slot count, which defaults to the
+full capacity. `setUnlockedSlots(n)` unlocks the first `n` storage slots;
+remaining slots display an unnamed gray stained glass pane and cannot be used
+through the menu or `insert`. Unused grid positions beyond the inventory's
+capacity show the same pane. Reducing the count does not delete existing
+contents: they are hidden until unlocked again. Direct container access and
+the `count` and `consume` helpers still include locked slots, so mods can
+manage their contents explicitly.
 
 `DROP` is the default death policy, `KEEP` retains contents for respawning
 players, and `DESTROY` clears them. Overrides are per owner and definition.

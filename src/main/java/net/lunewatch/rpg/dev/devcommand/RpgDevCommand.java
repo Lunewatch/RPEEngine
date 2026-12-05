@@ -2,6 +2,7 @@ package net.lunewatch.rpg.dev.devcommand;
 
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.DoubleArgumentType;
+import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import net.lunewatch.rpg.RPGEngine;
@@ -110,6 +111,15 @@ public class RpgDevCommand {
                             player.sendSystemMessage(Component.literal("Filled " + count + " empty bank slots."));
                             return count;
                         }))
+                .then(Commands.literal("unlocked")
+                        .then(Commands.argument("count", IntegerArgumentType.integer(0, DevInventoryExample.BANK.slots()))
+                                .executes(context -> {
+                                    ServerPlayer player = context.getSource().getPlayerOrException();
+                                    int count = IntegerArgumentType.getInteger(context, "count");
+                                    DevInventoryExample.BANK.get(player).setUnlockedSlots(count);
+                                    player.sendSystemMessage(Component.literal("Bank unlocked slots: " + count));
+                                    return 1;
+                                })))
                 .then(Commands.literal("entity")
                         .then(Commands.argument("owner", EntityArgument.entity())
                                 .executes(context -> {
