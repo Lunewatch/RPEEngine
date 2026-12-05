@@ -1,18 +1,15 @@
 package net.lunewatch.rpg.statengine;
 
-import java.util.Map;
-import net.lunewatch.rpg.RPGEngine;
+import net.lunewatch.rpg.registry.ModAttachments;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
-import net.neoforged.neoforge.registries.NeoForgeRegistries;
 
+/** @deprecated use {@link ModAttachments}. */
+@Deprecated
 public final class StatAttachments {
-    public static final DeferredRegister<AttachmentType<?>> TYPES =
-            DeferredRegister.create(NeoForgeRegistries.ATTACHMENT_TYPES, RPGEngine.MODID);
-    public static final DeferredHolder<AttachmentType<?>, AttachmentType<StatSnapshot>> SNAPSHOT =
-            TYPES.register("stat_snapshot", () -> AttachmentType.builder(() -> new StatSnapshot(Map.of()))
-                    .sync(StatSnapshot.STREAM_CODEC).build());
+    public static final DeferredRegister<AttachmentType<?>> TYPES = ModAttachments.TYPES;
+    public static final DeferredHolder<AttachmentType<?>, AttachmentType<StatSnapshot>> SNAPSHOT = ModAttachments.SNAPSHOT;
 
     private StatAttachments() {}
 }

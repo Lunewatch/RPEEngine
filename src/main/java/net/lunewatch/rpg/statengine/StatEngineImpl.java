@@ -19,6 +19,7 @@ import net.lunewatch.rpg.api.stat.StatEngine;
 import net.lunewatch.rpg.api.stat.StatProvider;
 import net.lunewatch.rpg.api.stat.StatRegistry;
 import net.lunewatch.rpg.api.stat.StatValue;
+import net.lunewatch.rpg.registry.ModAttachments;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.LivingEntity;
@@ -81,7 +82,7 @@ public final class StatEngineImpl implements StatEngine {
         if (!entity.level().isClientSide()) throw new IllegalArgumentException("getClient requires a client entity");
         requireRegistered(stat);
         if (stat.visibility() == NumericStat.Visibility.SERVER_ONLY) return Optional.empty();
-        StatSnapshot snapshot = entity.getExistingData(StatAttachments.SNAPSHOT).orElse(null);
+        StatSnapshot snapshot = entity.getExistingData(ModAttachments.SNAPSHOT).orElse(null);
         if (snapshot == null) return Optional.empty();
         return Optional.ofNullable(snapshot.values().get(stat.id()));
     }
@@ -199,8 +200,8 @@ public final class StatEngineImpl implements StatEngine {
                 if (stat.visibility() == NumericStat.Visibility.BOTH) synced.put(stat.id(), values.get(stat.id()));
             }
             StatSnapshot snapshot = new StatSnapshot(synced);
-            if (!entity.getExistingData(StatAttachments.SNAPSHOT).map(snapshot::equals).orElse(false)) {
-                entity.setData(StatAttachments.SNAPSHOT, snapshot);
+            if (!entity.getExistingData(ModAttachments.SNAPSHOT).map(snapshot::equals).orElse(false)) {
+                entity.setData(ModAttachments.SNAPSHOT, snapshot);
             }
         } finally {
             state.calculating = false;

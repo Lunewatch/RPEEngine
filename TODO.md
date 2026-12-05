@@ -37,7 +37,7 @@ x - done
         [ ] custom models,
         [ ] animated models / textures
 [ ] Additional Inventory system
-[ ] Currency system
+[x] Currency system
     - multi currency
     - decimal or whole
 [ ] Shop system

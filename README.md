@@ -66,6 +66,39 @@ API, not an item storage or trading inventory. Client-side click prediction
 is corrected by vanilla container synchronization. Use separate menus and
 callbacks to implement navigation, pagination, confirmation, and other actions.
 
+# RPGEngine currencies
+
+Register currency definitions during common mod initialization on both physical
+sides. Each registered currency is available to every player with its registered
+starting balance, including currencies registered after a player was saved.
+
+```java
+import net.lunewatch.rpg.api.currency.*;
+import net.minecraft.resources.Identifier;
+
+CurrencyRegistry currencies = new CurrencyRegistry("mymod");
+currencies.register("gold", new Currency("Gold", "", " gold", 0.0));
+// Negative balances are allowed; fractional balances are not.
+currencies.register("tokens", new Currency("Tokens", "", " tokens", 10.0, true, true));
+
+Identifier gold = Identifier.fromNamespaceAndPath("mymod", "gold");
+// On the logical server's game thread:
+PlayerCurrencyHandler.add(player, gold, 12.5);
+PlayerCurrencyHandler.subtract(player, gold, 2.0);
+PlayerCurrencyHandler.setValue(player, gold, 20.0);
+double balance = PlayerCurrencyHandler.value(player, gold).orElseThrow();
+```
+
+By default balances must be finite and nonnegative; the two optional flags are
+`allowNegative` and `wholeOnly`. Mutations reject invalid amounts, unknown
+currencies, and client-side calls. Amounts and balances are Java `double` values,
+so decimal arithmetic is subject to floating-point rounding; they are not a
+fixed-point monetary representation. `value` returns empty for unregistered
+currencies and on the client until the owner's snapshot arrives. Balances are
+saved, survive death, and synchronize only to their owning player. Register the
+same definitions on client and server, and do not change a currency's rules in
+ways that invalidate existing balances without migrating them.
+
 # RPGEngine numeric stats
 
 The stat system derives numeric values from registered providers. Definitions

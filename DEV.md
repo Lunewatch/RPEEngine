@@ -23,3 +23,16 @@ intentionally in-memory: the
 exact pool is not persisted across reconnects or server restarts, and a
 respawn starts a new pool. Production consumers must implement their own
 persistence and death/healing policies.
+
+## Currency sidebar example
+
+The development entry point registers `rpgengine_dev:gold`, a decimal currency
+with a starting balance of zero. On login, each player sees their own balance in
+a sidebar; it is displayed again after respawn. Use `/rpgdev setgold 12.5` to
+set your balance and immediately refresh the sidebar. Negative amounts are
+rejected. The sidebar also refreshes once per second to reflect changes made
+elsewhere. Gold balances are saved with the player and survive respawn.
+
+`DevCurrencyExample` demonstrates registration, player-specific scoreboard
+lines, and balance updates. Like the other development examples, it is excluded
+from production builds and uses the client's single sidebar slot.
