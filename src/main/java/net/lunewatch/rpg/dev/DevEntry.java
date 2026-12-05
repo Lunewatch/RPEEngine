@@ -21,6 +21,7 @@ public class DevEntry {
         ModBlocks.BLOCKS.register(modBus);
         ModItems.ITEMS.register(modBus);
         ModCreativeTabs.CREATIVE_MODE_TABS.register(modBus);
+        DevInventoryExample.register(modBus);
         DevCurrencyExample.initialize();
         DevMobExample.initialize();
 

@@ -4,6 +4,27 @@ pub interface in api.**
 <name>Impl in subpackage
 user facing types in api.**
 
+## Inventory example
+
+Run a development client or server without `-PnoDev`. Use `/rpgdev inventory`
+to open a persistent 120-slot bank with three pages, a close button, and a
+compass button that reports the click type. `/rpgdev inventory fill` fills
+empty bank slots with individually named stones without replacing existing
+contents. `/rpgdev inventory entity <entity>` opens a nearby living entity's
+separate bank; move away or kill the owner to check that the menu closes.
+
+The default death policy is KEEP. Use `/rpgdev inventory policy drop`,
+`keep`, or `destroy` to override it for your player, and
+`/rpgdev inventory policy default` to remove the override. The example
+respects the vanilla `keepInventory` gamerule; change that gamerule to check
+the behavior of DROP and DESTROY with it both enabled and disabled. Reopen
+the bank after respawn or dimension travel to inspect the contents.
+
+To check paging, fill the bank, pick up a stone, and use the page buttons
+while holding it. Verify the cursor and all pages retain the expected items;
+also try shift-clicking, dragging across the button row, number keys, and
+double-clicking buttons.
+
 ## Playable RPG mob example
 
 Run a development client or server (without `-PnoDev`), enter survival mode,

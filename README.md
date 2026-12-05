@@ -66,6 +66,62 @@ API, not an item storage or trading inventory. Client-side click prediction
 is corrected by vanilla container synchronization. Use separate menus and
 callbacks to implement navigation, pagination, confirmation, and other actions.
 
+# RPG inventories
+
+Inventory definitions must be registered during common initialization on both
+physical sides, and their attachment registry must be registered on the mod
+event bus. Unlike `ChestGui`, these menus use a modded menu type and require
+the mod on the client.
+
+```java
+import net.lunewatch.rpg.api.data.RPGData;
+import net.lunewatch.rpg.api.inventory.*;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+var DATA = RPGData.registry("mymod"); // Register DATA on your mod event bus.
+var BANK = RPGInventoryDef.builder(DATA, "bank")
+        .slots(120).screen(ScreenKind.CHEST).rows(6)
+        .buttonRow(Row.BOTTOM).pageButtons().closeButton()
+        .button(4, MenuButton.of(() -> new ItemStack(Items.COMPASS), (player, click) -> {
+            // Invoke your mod's inventory action.
+        }))
+        .onDeath(DeathPolicy.KEEP).respectKeepInventory()
+        .build();
+
+// On the server thread:
+BANK.open(player);              // Or BANK.open(viewer, livingEntity).
+ItemStack remaining = BANK.get(player).insert(stack);
+BANK.setDeathPolicy(player, DeathPolicy.DROP);
+BANK.setDeathPolicy(player, null); // Remove the override.
+```
+
+`.slots` sets the storage capacity independently of the visible chest rows;
+omitting it defaults to `rows * 9`. A button row requires at least two rows.
+Button positions are zero-based within that row: page buttons use 0 and 8,
+the close button uses 7, and other slots can be assigned with `.button`.
+Use an icon supplier when building definitions during mod construction, before
+item components are bound.
+Page buttons disappear for a single page and are disabled at the boundaries.
+Shift-click inserts into the entire inventory, including hidden pages.
+
+`DROP` is the default death policy, `KEEP` retains contents for respawning
+players, and `DESTROY` clears them. Overrides are per owner and definition.
+`.respectKeepInventory()` treats `DROP` and `DESTROY` as `KEEP` for players
+when the vanilla gamerule is enabled. Contents also survive dimension changes.
+An open inventory closes when its owner dies, leaves the viewer's dimension, or
+is at least eight blocks away. Definition filters are enforced on the server.
+
+For custom screens, use `ScreenKind.custom(id)` in the definition and register
+the same id with `RPGScreens.register(id, factory)` on the physical client.
+Factories return an `AbstractContainerScreen<RPGInventoryMenu>`. Menu slot
+coordinates can be overridden with `.slotPosition(menuSlot, x, y)`; the chest
+grid comes first, followed by the 36 player slots. `menu.page()` is zero-based
+and `menu.pageCount()` gives the synchronized count. Screens can send the
+standard inventory-button packet using `menu.containerId` and the row's
+button id (`RPGInventoryMenu.PREVIOUS_PAGE`, `NEXT_PAGE`, `CLOSE`, or a custom
+button slot). Actions run on the server after packet processing.
+
 # RPGEngine currencies
 
 Register currency definitions during common mod initialization on both physical

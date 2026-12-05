@@ -9,12 +9,16 @@ import net.lunewatch.rpg.api.stat.Stats;
 import net.lunewatch.rpg.dev.DevCurrencyExample;
 import net.lunewatch.rpg.dev.ModStats;
 import net.lunewatch.rpg.dev.DevMobExample;
+import net.lunewatch.rpg.dev.DevInventoryExample;
+import net.lunewatch.rpg.api.inventory.DeathPolicy;
 import net.lunewatch.rpg.api.mob.RpgMobs;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -31,6 +35,7 @@ public class RpgDevCommand {
         CommandDispatcher<CommandSourceStack> dispatcher = event.getDispatcher();
         dispatcher.register(Commands.literal("rpgdev")
             .then(setGoldCommand())
+            .then(inventoryCommand())
             .then(Commands.literal("viewstats")
                 .executes(context -> {
                     Player player = context.getSource().getPlayerOrException();
@@ -90,5 +95,54 @@ public class RpgDevCommand {
                             player.sendSystemMessage(Component.literal("Set gold to " + amount));
                             return 1;
                         }));
+    }
+
+    static LiteralArgumentBuilder<CommandSourceStack> inventoryCommand() {
+        var command = Commands.literal("inventory")
+                .executes(context -> {
+                    DevInventoryExample.BANK.open(context.getSource().getPlayerOrException());
+                    return 1;
+                })
+                .then(Commands.literal("fill")
+                        .executes(context -> {
+                            ServerPlayer player = context.getSource().getPlayerOrException();
+                            int count = DevInventoryExample.fillEmpty(player);
+                            player.sendSystemMessage(Component.literal("Filled " + count + " empty bank slots."));
+                            return count;
+                        }))
+                .then(Commands.literal("entity")
+                        .then(Commands.argument("owner", EntityArgument.entity())
+                                .executes(context -> {
+                                    ServerPlayer viewer = context.getSource().getPlayerOrException();
+                                    var target = EntityArgument.getEntity(context, "owner");
+                                    if (!(target instanceof LivingEntity owner)) {
+                                        context.getSource().sendFailure(Component.literal("The inventory owner must be a living entity."));
+                                        return 0;
+                                    }
+                                    if (!owner.isAlive() || owner.level() != viewer.level()
+                                            || (owner != viewer && owner.distanceToSqr(viewer) >= 64)) {
+                                        context.getSource().sendFailure(Component.literal("The owner must be alive and within eight blocks."));
+                                        return 0;
+                                    }
+                                    DevInventoryExample.BANK.open(viewer, owner);
+                                    return 1;
+                                })));
+        var policy = Commands.literal("policy");
+        for (DeathPolicy value : DeathPolicy.values()) {
+            policy.then(Commands.literal(value.name().toLowerCase(java.util.Locale.ROOT))
+                    .executes(context -> {
+                        ServerPlayer player = context.getSource().getPlayerOrException();
+                        DevInventoryExample.BANK.setDeathPolicy(player, value);
+                        player.sendSystemMessage(Component.literal("Bank death policy override: " + value));
+                        return 1;
+                    }));
+        }
+        policy.then(Commands.literal("default").executes(context -> {
+            ServerPlayer player = context.getSource().getPlayerOrException();
+            DevInventoryExample.BANK.setDeathPolicy(player, null);
+            player.sendSystemMessage(Component.literal("Bank death policy restored to KEEP."));
+            return 1;
+        }));
+        return command.then(policy);
     }
 }

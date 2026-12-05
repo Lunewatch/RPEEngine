@@ -4,6 +4,7 @@ import net.lunewatch.rpg.registry.ModDataComponents;
 import net.lunewatch.rpg.api.item.ItemStatProvider;
 import net.lunewatch.rpg.api.stat.Stats;
 import net.lunewatch.rpg.registry.ModAttachments;
+import net.lunewatch.rpg.registry.ModMenus;
 import net.lunewatch.rpg.mob.MobAttachments;
 import org.slf4j.Logger;
 
@@ -27,6 +28,7 @@ public class RPGEngine {
         modEventBus.addListener(this::commonSetup);
         ModDataComponents.COMPONENTS.register(modEventBus);
         ModAttachments.TYPES.register(modEventBus);
+        ModMenus.TYPES.register(modEventBus);
         MobAttachments.TYPES.register(modEventBus);
         Stats.engine().registerProvider(ItemStatProvider.ID, new ItemStatProvider());
 
