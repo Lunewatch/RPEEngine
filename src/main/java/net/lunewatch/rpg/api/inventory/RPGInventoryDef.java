@@ -395,6 +395,17 @@ public final class RPGInventoryDef {
         public Builder respectKeepInventory() { respectKeepInventory = true; return this; }
 
         /**
+         * Sets the default number of unlocked slots for new owners. The default is all slots unlocked.
+         * @param count number of unlocked slots, from 0 through {@link #slots()}
+         * @return this builder
+         * @throws IllegalArgumentException if the count is negative or exceeds the total slot count
+         */
+        public Builder defaultUnlockedSlots(int count) {
+            if (count < 0 || count > slots) throw new IllegalArgumentException("default unlocked slots must be 0.." + slots);
+            return this;
+        }
+
+        /**
          * Builds and registers the definition and its persistent attachment.
          * If no capacity was specified, it defaults to {@code rows * 9}.
          *
